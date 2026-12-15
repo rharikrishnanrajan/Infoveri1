@@ -1,7 +1,6 @@
 package com.legaldms.dmsbackend.service;
 
 import com.legaldms.dmsbackend.domain.ApprovalStatus;
-import com.legaldms.dmsbackend.domain.CaseFile;
 import com.legaldms.dmsbackend.domain.CaseStatus;
 import com.legaldms.dmsbackend.domain.ClassificationLevel;
 import com.legaldms.dmsbackend.domain.Document;

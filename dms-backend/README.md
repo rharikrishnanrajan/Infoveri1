@@ -228,7 +228,7 @@ The tests do not require a live database or Supabase connection (storage and rep
 - `prod` (`application-prod.properties`): sends SMTP mail (`app.mail.log-only=false`), Swagger UI disabled by default (`SWAGGER_ENABLED=false`).
 
 ### Docker
-Build and run from `dms-backend/`:
+Build and run from the repository root (`Infoveri/`):
 
 ```powershell
 docker build -t infoveri-backend:latest .

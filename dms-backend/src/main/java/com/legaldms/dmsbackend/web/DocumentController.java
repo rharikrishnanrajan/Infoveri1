@@ -156,7 +156,7 @@ public class DocumentController {
         return documentService.signVersion(actor, documentId, versionId, request);
     }
 
-    @org.springframework.web.bind.annotation.PutMapping("/documents/{documentId}/retention-policy")
+    @PutMapping("/documents/{documentId}/retention-policy")
     @PreAuthorize("isAuthenticated()")
     public DocumentDtos.DocumentResponse assignRetentionPolicy(
             @AuthenticationPrincipal AuthUser actor,

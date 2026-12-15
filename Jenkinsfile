@@ -39,9 +39,7 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                dir('dms-backend') {
-                    sh "docker build -t ${IMAGE_REPO}:${IMAGE_TAG} ."
-                }
+                sh "docker build -t ${IMAGE_REPO}:${IMAGE_TAG} ."
             }
         }
 

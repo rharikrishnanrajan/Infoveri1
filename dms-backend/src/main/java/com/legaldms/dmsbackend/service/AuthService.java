@@ -3,7 +3,6 @@ package com.legaldms.dmsbackend.service;
 import com.legaldms.dmsbackend.audit.AuditActions;
 import com.legaldms.dmsbackend.audit.AuditService;
 import com.legaldms.dmsbackend.audit.SecurityMetrics;
-import com.legaldms.dmsbackend.config.PasswordResetProperties;
 import com.legaldms.dmsbackend.domain.PasswordResetToken;
 import com.legaldms.dmsbackend.domain.User;
 import com.legaldms.dmsbackend.domain.UserStatus;
@@ -22,8 +21,6 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     private static final Duration RESET_TOKEN_EXPIRY = Duration.ofMinutes(30);
@@ -47,14 +43,12 @@ public class AuthService {
     private final EmailService emailService;
     private final NotificationService notificationService;
     private final SecurityMetrics securityMetrics;
-    private final PasswordResetProperties passwordResetProperties;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthService(UserRepository userRepository, PasswordResetTokenRepository passwordResetTokenRepository,
                        PasswordEncoder passwordEncoder, JwtService jwtService, UserService userService,
                        AuditService auditService, EmailService emailService,
-                       NotificationService notificationService, SecurityMetrics securityMetrics,
-                       PasswordResetProperties passwordResetProperties) {
+                       NotificationService notificationService, SecurityMetrics securityMetrics) {
         this.userRepository = userRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -64,7 +58,6 @@ public class AuthService {
         this.emailService = emailService;
         this.notificationService = notificationService;
         this.securityMetrics = securityMetrics;
-        this.passwordResetProperties = passwordResetProperties;
     }
 
     /**

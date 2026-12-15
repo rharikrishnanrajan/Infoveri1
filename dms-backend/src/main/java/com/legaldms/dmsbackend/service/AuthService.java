@@ -120,7 +120,7 @@ public class AuthService {
     public AuthDtos.MessageResponse forgotPassword(AuthDtos.ForgotPasswordRequest request) {
         String email = request.email().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
-        if (user != null && user.getStatus() == UserStatus.ACTIVE && user.getPasswordHash() != null) {
+        if (user != null && user.getStatus() == UserStatus.ACTIVE) {
             Instant now = Instant.now();
             passwordResetTokenRepository.invalidateActiveForUser(user.getId(), now);
             byte[] randomBytes = new byte[32];

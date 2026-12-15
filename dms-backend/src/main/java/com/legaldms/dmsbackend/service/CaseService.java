@@ -18,8 +18,6 @@ import com.legaldms.dmsbackend.web.ApiException;
 import com.legaldms.dmsbackend.web.dto.CaseDtos;
 import com.legaldms.dmsbackend.web.dto.PageResponse;
 import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,16 +43,18 @@ public class CaseService {
     private final CaseMemberRepository caseMemberRepository;
     private final UserRepository userRepository;
     private final CaseAccessService caseAccessService;
+    private final AccessScopeService accessScopeService;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
 
     public CaseService(CaseRepository caseRepository, CaseMemberRepository caseMemberRepository,
                        UserRepository userRepository, CaseAccessService caseAccessService,
-                       AccessPolicy accessPolicy, AuditService auditService) {
+                       AccessScopeService accessScopeService, AccessPolicy accessPolicy, AuditService auditService) {
         this.caseRepository = caseRepository;
         this.caseMemberRepository = caseMemberRepository;
         this.userRepository = userRepository;
         this.caseAccessService = caseAccessService;
+        this.accessScopeService = accessScopeService;
         this.accessPolicy = accessPolicy;
         this.auditService = auditService;
     }
@@ -109,16 +109,13 @@ public class CaseService {
     public PageResponse<CaseDtos.CaseResponse> list(AuthUser actor, CaseStatus status, String q, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
+        AccessScopeService.AccessScope scope = accessScopeService.resolve(actor);
+        if (scope.accessibleCaseIds().isEmpty()) {
+            return PageResponse.of(List.of(), safePage, safeSize, 0);
+        }
         Specification<CaseFile> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            if (!accessPolicy.isAdmin(actor) && !accessPolicy.isAuditor(actor)) {
-                Subquery<UUID> membership = query.subquery(UUID.class);
-                Root<CaseMember> member = membership.from(CaseMember.class);
-                membership.select(member.get("caseId"))
-                        .where(cb.equal(member.get("caseId"), root.get("id")),
-                                cb.equal(member.get("userId"), actor.id()));
-                predicates.add(cb.or(cb.equal(root.get("leadOfficerId"), actor.id()), cb.exists(membership)));
-            }
+            predicates.add(root.get("id").in(scope.accessibleCaseIds()));
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));
             }

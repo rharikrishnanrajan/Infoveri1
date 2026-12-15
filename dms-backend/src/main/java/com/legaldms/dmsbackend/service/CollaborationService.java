@@ -85,10 +85,6 @@ public class CollaborationService {
                                                        CollaborationDtos.ShareRequest request) {
         DocumentAccessService.DocumentContext context = documentAccessService.loadEditable(actor, documentId,
                 "SHARE_DOCUMENT");
-        if (!accessPolicy.canManageShares(actor, context.caseFile().getLeadOfficerId(),
-                context.membershipAccess())) {
-            documentAccessService.loadForShareRevocation(actor, documentId, null);
-        }
         if (request.access() != AccessLevel.VIEW && request.access() != AccessLevel.COMMENT) {
             throw ApiException.badRequest("Shares can only grant VIEW or COMMENT access");
         }
@@ -170,11 +166,7 @@ public class CollaborationService {
 
     @Transactional(readOnly = true)
     public List<CollaborationDtos.ShareResponse> listDocumentShares(AuthUser actor, UUID documentId) {
-        DocumentAccessService.DocumentContext context = documentAccessService.loadEditable(actor, documentId);
-        if (!accessPolicy.canManageShares(actor, context.caseFile().getLeadOfficerId(),
-                context.membershipAccess())) {
-            documentAccessService.loadForShareRevocation(actor, documentId, null);
-        }
+        documentAccessService.loadEditable(actor, documentId);
         return sharesForReport(documentId);
     }
 
@@ -247,10 +239,6 @@ public class CollaborationService {
                                                               CollaborationDtos.ApprovalRequestBody request) {
         DocumentAccessService.DocumentContext context = documentAccessService.loadEditable(actor, documentId,
                 "REQUEST_APPROVAL");
-        if (!accessPolicy.canRequestApproval(actor, context.caseFile().getLeadOfficerId(),
-                context.membershipAccess())) {
-            documentAccessService.loadForShareRevocation(actor, documentId, null);
-        }
         Document document = context.document();
         if (approvalRepository.existsByDocumentIdAndStatus(documentId, ApprovalStatus.PENDING)) {
             throw ApiException.conflict("This document already has a pending approval request");
@@ -383,10 +371,6 @@ public class CollaborationService {
                                                               CollaborationDtos.LegalHoldRequest request) {
         DocumentAccessService.DocumentContext context = documentAccessService.loadEditable(actor, documentId,
                 "PLACE_LEGAL_HOLD");
-        if (!accessPolicy.canPlaceLegalHold(actor, context.caseFile().getLeadOfficerId(),
-                context.membershipAccess())) {
-            documentAccessService.loadForShareRevocation(actor, documentId, null);
-        }
         String reason = request.reason().trim();
         if (reason.isEmpty()) {
             throw ApiException.badRequest("A reason is required to place a legal hold");
@@ -416,10 +400,6 @@ public class CollaborationService {
     public CollaborationDtos.LegalHoldResponse releaseLegalHold(AuthUser actor, UUID documentId) {
         DocumentAccessService.DocumentContext context = documentAccessService.loadEditable(actor, documentId,
                 "RELEASE_LEGAL_HOLD");
-        if (!accessPolicy.canReleaseLegalHold(actor, context.caseFile().getLeadOfficerId(),
-                context.membershipAccess())) {
-            documentAccessService.loadForShareRevocation(actor, documentId, null);
-        }
         LegalHold hold = legalHoldRepository.findByDocumentIdAndReleasedAtIsNull(documentId)
                 .orElseThrow(() -> ApiException.notFound("No active legal hold exists for this document"));
         hold.setReleasedBy(actor.id());

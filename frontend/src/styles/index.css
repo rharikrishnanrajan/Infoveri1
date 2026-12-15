@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-canvas: #06040C;
+  --color-sidebar: #0C0817;
+  --color-surface: #120D21;
+  --color-surface-elevated: #18112B;
+  --color-surface-input: #0B0714;
+  --color-border: #261D42;
+  --color-border-strong: #382B5E;
+
+  --color-ink: #F8FAFC;
+  --color-ink-muted: #9D98B5;
+  --color-ink-subtle: #6D6885;
+
+  --color-cyan: #00E5FF;
+  --color-cyan-hover: #33ECFF;
+  --color-violet-start: #5B21B6;
+  --color-violet-end: #7C3AED;
+
+  --color-danger: #FB7185;
+  --color-danger-bg: rgba(225, 29, 72, 0.16);
+  --color-warning: #FBBF24;
+  --color-warning-bg: rgba(217, 119, 6, 0.16);
+  --color-success: #2DD4BF;
+  --color-success-bg: rgba(20, 184, 166, 0.16);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan);
+    outline-offset: 2px;
+  }
+
+  /* Native modal scroll containment (Modern Web Guidance) */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    background-color: rgba(6, 4, 12, 0.78);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+.bg-ambient-glow {
+  background-image: radial-gradient(
+    ellipse 70% 45% at 55% -10%,
+    rgba(91, 33, 182, 0.36) 0%,
+    rgba(42, 15, 82, 0.16) 45%,
+    transparent 75%
+  );
+}
+
+.bg-login-glow {
+  background-image: radial-gradient(
+    circle at 22% 28%,
+    rgba(91, 33, 182, 0.42) 0%,
+    rgba(30, 11, 56, 0.25) 45%,
+    transparent 75%
+  );
+}
+
+.bg-nav-active {
+  background-image: linear-gradient(90deg, #5B21B6 0%, #7C3AED 100%);
+  box-shadow: 0 4px 16px rgba(109, 40, 217, 0.28);
+}
+
+.btn-cyan-glow {
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.24);
+}
+
+.btn-cyan-glow:hover {
+  box-shadow: 0 0 28px rgba(0, 229, 255, 0.38);
+}
+
+/* Responsive table container */
+.table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+@container (width < 640px) {
+  .responsive-table thead {
+    display: none;
+  }
+  .responsive-table,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table td {
+    display: block;
+    width: 100%;
+  }
+  .responsive-table tr {
+    padding: 0.875rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .responsive-table tr:last-child {
+    border-bottom: none;
+  }
+  .responsive-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.3rem 0;
+    border: none;
+  }
+  .responsive-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-subtle);
+    flex-shrink: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

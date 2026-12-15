@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/reports")
-@PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+@PreAuthorize("@accessPolicy.canViewReports(principal)")
 public class ReportController {
 
     private final ReportService reportService;

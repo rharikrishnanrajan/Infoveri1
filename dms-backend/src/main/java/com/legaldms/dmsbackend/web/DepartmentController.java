@@ -32,7 +32,7 @@ public class DepartmentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageDepartments(principal)")
     @ResponseStatus(HttpStatus.CREATED)
     public UserDtos.DepartmentResponse create(@AuthenticationPrincipal AuthUser actor,
                                               @Valid @RequestBody UserDtos.CreateDepartmentRequest request) {

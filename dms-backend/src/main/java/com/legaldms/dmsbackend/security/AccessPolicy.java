@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  * Single source of truth for all role, case, classification and share access
  * rules. Methods are pure so they can be exhaustively unit tested.
  */
-@Component
+@Component("accessPolicy")
 public class AccessPolicy {
 
     public boolean isAdmin(AuthUser user) {
@@ -185,13 +185,16 @@ public class AccessPolicy {
                 && classificationGate(user, leadOfficerId, membershipAccess, classification);
     }
 
-    /** Signing is a change to a version row, so AUDITOR and share-only users cannot sign. */
+    /**
+     * Signing is a change to a version row, so it requires at least UPLOAD-level
+     * case access. AUDITOR and share-only users can never sign.
+     */
     public boolean canSignVersion(AuthUser user, UUID leadOfficerId, AccessLevel membershipAccess,
                                   ClassificationLevel classification) {
         if (user == null || isAuditor(user)) {
             return false;
         }
-        return canAccessCase(user, leadOfficerId, membershipAccess)
+        return hasCaseAccess(user, leadOfficerId, membershipAccess, AccessLevel.UPLOAD)
                 && classificationGate(user, leadOfficerId, membershipAccess, classification);
     }
 

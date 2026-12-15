@@ -33,7 +33,7 @@ public class CaseController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATING_OFFICER','PROSECUTOR')")
+    @PreAuthorize("@accessPolicy.canCreateCase(principal)")
     @ResponseStatus(HttpStatus.CREATED)
     public CaseDtos.CaseResponse create(@AuthenticationPrincipal AuthUser actor,
                                         @Valid @RequestBody CaseDtos.CreateCaseRequest request) {

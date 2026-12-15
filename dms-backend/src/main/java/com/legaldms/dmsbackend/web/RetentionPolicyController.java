@@ -35,7 +35,7 @@ public class RetentionPolicyController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageRetentionPolicies(principal)")
     @ResponseStatus(HttpStatus.CREATED)
     public CollaborationDtos.RetentionPolicyResponse create(
             @AuthenticationPrincipal AuthUser actor,
@@ -44,7 +44,7 @@ public class RetentionPolicyController {
     }
 
     @PutMapping("/{policyId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageRetentionPolicies(principal)")
     public CollaborationDtos.RetentionPolicyResponse update(
             @AuthenticationPrincipal AuthUser actor,
             @PathVariable UUID policyId,

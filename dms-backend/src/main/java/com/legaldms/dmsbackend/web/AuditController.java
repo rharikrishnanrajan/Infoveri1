@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/audit")
-@PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+@PreAuthorize("@accessPolicy.canViewAudit(principal)")
 public class AuditController {
 
     private final AuditQueryService auditQueryService;

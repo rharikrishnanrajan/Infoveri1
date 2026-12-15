@@ -32,7 +32,7 @@ public class UserController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageUsers(principal)")
     public PageResponse<UserDtos.UserResponse> list(
             @AuthenticationPrincipal AuthUser actor,
             @RequestParam(required = false) String search,
@@ -45,7 +45,7 @@ public class UserController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageUsers(principal)")
     @ResponseStatus(HttpStatus.CREATED)
     public UserDtos.UserResponse invite(@AuthenticationPrincipal AuthUser actor,
                                         @Valid @RequestBody UserDtos.InviteUserRequest request) {
@@ -53,7 +53,7 @@ public class UserController {
     }
 
     @PutMapping("/{userId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@accessPolicy.canManageUsers(principal)")
     public UserDtos.UserResponse update(@AuthenticationPrincipal AuthUser actor, @PathVariable UUID userId,
                                         @Valid @RequestBody UserDtos.UpdateUserRequest request) {
         return userService.update(actor, userId, request);

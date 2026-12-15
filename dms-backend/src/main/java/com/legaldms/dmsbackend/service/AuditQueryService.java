@@ -106,7 +106,7 @@ public class AuditQueryService {
                 log.getRowHash());
     }
 
-    private Map<String, Object> parseDetails(String details) {
+    Map<String, Object> parseDetails(String details) {
         if (details == null || details.isBlank()) {
             return Map.of();
         }
@@ -114,6 +114,19 @@ public class AuditQueryService {
             Map<String, Object> parsed = jsonMapper.readValue(details, DETAILS_TYPE);
             return parsed == null ? Map.of() : parsed;
         } catch (RuntimeException ex) {
+            // Hibernate may hand back a JSON string value whose content is the
+            // serialized object ("{\"key\":\"value\"}"); unwrap it once.
+            try {
+                String unwrapped = jsonMapper.readValue(details, String.class);
+                if (unwrapped != null && !unwrapped.equals(details)) {
+                    Map<String, Object> parsed = jsonMapper.readValue(unwrapped, DETAILS_TYPE);
+                    if (parsed != null) {
+                        return parsed;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fall through to the marker below.
+            }
             Map<String, Object> fallback = new LinkedHashMap<>();
             fallback.put("unparsed", true);
             return fallback;

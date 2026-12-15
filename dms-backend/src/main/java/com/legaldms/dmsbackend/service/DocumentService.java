@@ -62,6 +62,8 @@ public class DocumentService {
     private static final String MIME_PNG = "image/png";
     private static final String MIME_TEXT = "text/plain";
     private static final String MIME_DOC = "application/msword";
+    private static final String MIME_MSOFFICE = "application/x-tika-msoffice";
+    private static final String MIME_OOXML = "application/x-tika-ooxml";
     private static final String MIME_DOCX =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -137,8 +139,8 @@ public class DocumentService {
                 document = documentRepository.saveAndFlush(document);
 
                 String storagePath = StoragePaths.buildPath(caseId, document.getId(), 1, upload.fileName());
-                storageService.upload(storagePath, upload.tempFile(), upload.mimeType(), upload.sizeBytes());
                 uploadedPath.set(storagePath);
+                storageService.upload(storagePath, upload.tempFile(), upload.mimeType(), upload.sizeBytes());
 
                 DocumentVersion version = new DocumentVersion();
                 version.setDocumentId(document.getId());
@@ -197,8 +199,8 @@ public class DocumentService {
                         .orElse(1);
                 Instant now = Instant.now();
                 String storagePath = StoragePaths.buildPath(caseId, documentId, nextVersionNo, upload.fileName());
-                storageService.upload(storagePath, upload.tempFile(), upload.mimeType(), upload.sizeBytes());
                 uploadedPath.set(storagePath);
+                storageService.upload(storagePath, upload.tempFile(), upload.mimeType(), upload.sizeBytes());
 
                 DocumentVersion version = new DocumentVersion();
                 version.setDocumentId(documentId);
@@ -441,16 +443,18 @@ public class DocumentService {
                 deleteTempQuietly(temp);
                 throw ApiException.payloadTooLarge("File exceeds the maximum allowed size of 50 MB");
             }
+            String fileName = StoragePaths.sanitizeFileName(file.getOriginalFilename());
             String detected;
             try (InputStream in = Files.newInputStream(temp)) {
-                detected = tika.detect(in);
+                // Tika inspects the actual bytes; the file name is only used as a hint
+                // to resolve container formats (DOC/DOCX) that share a generic magic type.
+                detected = tika.detect(in, fileName);
             }
-            String mimeType = normalizeAllowedMime(detected);
+            String mimeType = normalizeAllowedMime(detected, temp);
             if (mimeType == null) {
                 deleteTempQuietly(temp);
                 throw ApiException.badRequest("Unsupported file type; allowed types are PDF, JPEG, PNG, TXT, DOC and DOCX");
             }
-            String fileName = StoragePaths.sanitizeFileName(file.getOriginalFilename());
             return new PreparedUpload(temp, sha256, mimeType, fileName, size);
         } catch (IOException ex) {
             deleteTempQuietly(temp);
@@ -461,7 +465,7 @@ public class DocumentService {
         }
     }
 
-    private static String normalizeAllowedMime(String detected) {
+    static String normalizeAllowedMime(String detected, Path content) {
         if (detected == null) {
             return null;
         }
@@ -476,10 +480,27 @@ public class DocumentService {
             case MIME_PNG -> MIME_PNG;
             case MIME_TEXT -> MIME_TEXT;
             case MIME_DOC -> MIME_DOC;
-            case "application/x-tika-msoffice" -> MIME_DOC;
-            case MIME_DOCX -> MIME_DOCX;
+            case MIME_MSOFFICE -> MIME_DOC;
+            case MIME_DOCX, MIME_OOXML -> isWordprocessingOoxml(content) ? MIME_DOCX : null;
             default -> null;
         };
+    }
+
+    /**
+     * tika-core identifies OOXML packages only as far as the container type, so
+     * confirm that the archive actually contains WordprocessingML content rather
+     * than an XLSX/PPTX renamed to .docx.
+     */
+    private static boolean isWordprocessingOoxml(Path content) {
+        if (content == null) {
+            return false;
+        }
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(content.toFile())) {
+            java.util.zip.ZipEntry document = zip.getEntry("word/document.xml");
+            return document != null && !document.isDirectory();
+        } catch (IOException | RuntimeException ex) {
+            return false;
+        }
     }
 
     private static String[] normalizeTags(List<String> tags) {

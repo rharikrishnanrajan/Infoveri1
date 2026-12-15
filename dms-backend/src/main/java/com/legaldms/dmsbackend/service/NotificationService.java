@@ -34,11 +34,21 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<CollaborationDtos.NotificationResponse> listMine(AuthUser actor, int page, int size) {
+    public PageResponse<CollaborationDtos.NotificationResponse> listMine(AuthUser actor, Boolean unread, int page,
+                                                                       int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
-        Page<Notification> notifications = notificationRepository.findByUserIdOrderByCreatedAtDesc(actor.id(),
-                PageRequest.of(safePage, safeSize));
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+        Page<Notification> notifications;
+        if (Boolean.TRUE.equals(unread)) {
+            notifications = notificationRepository.findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(actor.id(),
+                    pageable);
+        } else if (Boolean.FALSE.equals(unread)) {
+            notifications = notificationRepository.findByUserIdAndReadAtIsNotNullOrderByCreatedAtDesc(actor.id(),
+                    pageable);
+        } else {
+            notifications = notificationRepository.findByUserIdOrderByCreatedAtDesc(actor.id(), pageable);
+        }
         return PageResponse.from(notifications, NotificationService::toResponse);
     }
 

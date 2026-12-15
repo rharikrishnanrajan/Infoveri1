@@ -11,6 +11,7 @@ import com.legaldms.dmsbackend.domain.User;
 import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.repository.CaseMemberRepository;
 import com.legaldms.dmsbackend.repository.CaseRepository;
+import com.legaldms.dmsbackend.repository.DocumentRepository;
 import com.legaldms.dmsbackend.repository.UserRepository;
 import com.legaldms.dmsbackend.security.AccessPolicy;
 import com.legaldms.dmsbackend.security.AuthUser;
@@ -41,6 +42,7 @@ public class CaseService {
 
     private final CaseRepository caseRepository;
     private final CaseMemberRepository caseMemberRepository;
+    private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
     private final CaseAccessService caseAccessService;
     private final AccessScopeService accessScopeService;
@@ -48,10 +50,12 @@ public class CaseService {
     private final AuditService auditService;
 
     public CaseService(CaseRepository caseRepository, CaseMemberRepository caseMemberRepository,
+                       DocumentRepository documentRepository,
                        UserRepository userRepository, CaseAccessService caseAccessService,
                        AccessScopeService accessScopeService, AccessPolicy accessPolicy, AuditService auditService) {
         this.caseRepository = caseRepository;
         this.caseMemberRepository = caseMemberRepository;
+        this.documentRepository = documentRepository;
         this.userRepository = userRepository;
         this.caseAccessService = caseAccessService;
         this.accessScopeService = accessScopeService;
@@ -151,7 +155,7 @@ public class CaseService {
         CaseAccessService.CaseContext context = caseAccessService.requireAccess(actor, caseId, AccessLevel.EDIT,
                 "EDIT_CASE");
         if (request.title() == null && request.description() == null && request.classification() == null
-                && request.leadOfficerId() == null) {
+                && request.status() == null && request.leadOfficerId() == null) {
             throw ApiException.badRequest("No fields to update");
         }
         CaseFile caseFile = context.caseFile();
@@ -170,6 +174,11 @@ public class CaseService {
         if (request.classification() != null) {
             caseFile.setClassification(request.classification());
             changed.put("classification", request.classification().name());
+        }
+        if (request.status() != null && request.status() != caseFile.getStatus()) {
+            caseFile.setStatus(request.status());
+            caseFile.setClosedAt(request.status() == CaseStatus.CLOSED ? Instant.now() : null);
+            changed.put("status", request.status().name());
         }
         if (request.leadOfficerId() != null) {
             User lead = userRepository.findById(request.leadOfficerId())
@@ -249,21 +258,35 @@ public class CaseService {
                                                     CaseDtos.UpdateMemberAccessRequest request) {
         CaseAccessService.CaseContext context = caseAccessService.requireAccess(actor, caseId, AccessLevel.EDIT,
                 "UPDATE_CASE_MEMBER");
-        CaseMember member = caseMemberRepository.findById(new CaseMemberId(caseId, userId))
-                .orElseThrow(() -> ApiException.notFound("Case member not found"));
         if (context.caseFile().getLeadOfficerId() != null && context.caseFile().getLeadOfficerId().equals(userId)) {
             throw ApiException.badRequest("The lead officer's access cannot be reduced");
         }
-        AccessLevel previous = member.getAccess();
-        member.setAccess(request.access());
-        member = caseMemberRepository.saveAndFlush(member);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.badRequest("User not found"));
+        CaseMember existing = caseMemberRepository.findById(new CaseMemberId(caseId, userId)).orElse(null);
+        if (existing == null) {
+            CaseMember member = new CaseMember();
+            member.setCaseId(caseId);
+            member.setUserId(userId);
+            member.setAccess(request.access());
+            member.setAddedBy(actor.id());
+            member.setAddedAt(Instant.now());
+            member = caseMemberRepository.saveAndFlush(member);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("userId", userId);
+            details.put("access", request.access().name());
+            auditService.log(actor, AuditActions.CASE_MEMBER_ADDED, "case", caseId, caseId, details);
+            return toMemberResponse(member, user);
+        }
+        AccessLevel previous = existing.getAccess();
+        existing.setAccess(request.access());
+        existing = caseMemberRepository.saveAndFlush(existing);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("userId", userId);
         details.put("from", previous.name());
         details.put("to", request.access().name());
         auditService.log(actor, AuditActions.CASE_MEMBER_UPDATED, "case", caseId, caseId, details);
-        User user = userRepository.findById(userId).orElse(null);
-        return toMemberResponse(member, user);
+        return toMemberResponse(existing, user);
     }
 
     @Transactional
@@ -296,11 +319,13 @@ public class CaseService {
     private CaseDtos.CaseResponse toResponse(CaseFile c, AccessLevel myAccess, Map<UUID, User> users) {
         User lead = c.getLeadOfficerId() == null ? null : users.get(c.getLeadOfficerId());
         User creator = c.getCreatedBy() == null ? null : users.get(c.getCreatedBy());
+        long memberCount = caseMemberRepository.countByCaseId(c.getId());
+        long documentCount = documentRepository.countByCaseId(c.getId());
         return new CaseDtos.CaseResponse(
                 c.getId(), c.getCaseNumber(), c.getTitle(), c.getDescription(), c.getClassification(), c.getStatus(),
                 c.getLeadOfficerId(), lead == null ? null : lead.getFullName(),
                 c.getCreatedBy(), creator == null ? null : creator.getFullName(),
-                c.getCreatedAt(), c.getUpdatedAt(), c.getClosedAt(), myAccess);
+                c.getCreatedAt(), c.getUpdatedAt(), c.getClosedAt(), myAccess, memberCount, documentCount);
     }
 
     private CaseDtos.CaseMemberResponse toMemberResponse(CaseMember member, User user) {

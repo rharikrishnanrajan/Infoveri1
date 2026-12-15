@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.domain.UserStatus;
+import com.legaldms.dmsbackend.security.RateLimiter;
 import com.legaldms.dmsbackend.service.AuthService;
 import com.legaldms.dmsbackend.service.UserService;
 import com.legaldms.dmsbackend.web.dto.AuthDtos;
@@ -43,6 +44,15 @@ class AuthControllerTest {
 
     @MockitoBean
     private com.legaldms.dmsbackend.repository.UserRepository userRepository;
+
+    @MockitoBean
+    private RateLimiter rateLimiter;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowRateLimitByDefault() {
+        when(rateLimiter.tryConsume(any(), any(Integer.class), any()))
+                .thenReturn(new RateLimiter.RateLimitResult(true, 0));
+    }
 
     @Test
     void loginAcceptsEmailAliasAndReturnsTokenAndUser() throws Exception {
@@ -124,6 +134,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error").value("Bad Request"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("password")))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
                 .andExpect(jsonPath("$.path").value("/api/auth/login"));
 
         verify(authService, never()).login(any());
@@ -143,5 +154,39 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.error").value("Locked"))
                 .andExpect(jsonPath("$.message").value("Account is temporarily locked"))
                 .andExpect(jsonPath("$.path").value("/api/auth/login"));
+    }
+
+    @Test
+    void forgotPasswordAndResetPasswordReturn204() throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.test"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"raw-reset-token","newPassword":"StrongPassword123"}
+                                """))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void loginRateLimitReturns429WithRetryAfter() throws Exception {
+        when(rateLimiter.tryConsume(any(), any(Integer.class), any()))
+                .thenReturn(new RateLimiter.RateLimitResult(false, 42));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"identifier":"admin@example.test","password":"correct-password"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "42"))
+                .andExpect(jsonPath("$.status").value(429));
+
+        verify(authService, never()).login(any());
     }
 }

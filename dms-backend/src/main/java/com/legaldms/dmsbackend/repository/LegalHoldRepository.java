@@ -15,5 +15,7 @@ public interface LegalHoldRepository extends JpaRepository<LegalHold, UUID> {
 
     boolean existsByDocumentIdAndReleasedAtIsNull(UUID documentId);
 
+    List<LegalHold> findByReleasedAtIsNullOrderByPlacedAtDesc();
+
     List<LegalHold> findByDocumentIdOrderByPlacedAtDesc(UUID documentId);
 }

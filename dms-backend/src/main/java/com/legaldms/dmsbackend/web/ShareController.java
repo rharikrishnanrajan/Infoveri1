@@ -46,13 +46,22 @@ public class ShareController {
         return collaborationService.listDocumentShares(actor, documentId);
     }
 
-    @GetMapping("/shares/shared-with-me")
+    @GetMapping({"/shares/with-me", "/shares/shared-with-me"})
     @PreAuthorize("isAuthenticated()")
     public PageResponse<CollaborationDtos.SharedWithMeResponse> sharedWithMe(
             @AuthenticationPrincipal AuthUser actor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return collaborationService.listSharedWithMe(actor, page, size);
+    }
+
+    @DeleteMapping("/documents/{documentId}/shares/{shareId}")
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeDocumentShare(@AuthenticationPrincipal AuthUser actor,
+                                    @PathVariable UUID documentId,
+                                    @PathVariable UUID shareId) {
+        collaborationService.revokeShare(actor, shareId);
     }
 
     @DeleteMapping("/shares/{shareId}")

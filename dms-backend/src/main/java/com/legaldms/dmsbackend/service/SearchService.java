@@ -119,7 +119,10 @@ public class SearchService {
                        coalesce(array_to_json(d.tags), '[]'::json)::text as tags_json,
                        d.approval_status::text as approval_status, d.current_version_id as current_version_id,
                        d.created_at as created_at, d.updated_at as updated_at,
-                       ts_rank(d.search_vector, websearch_to_tsquery('english', :q))::float8 as rank
+                       ts_rank(d.search_vector, websearch_to_tsquery('english', :q))::float8 as rank,
+                       ts_headline('english', coalesce(d.title, '') || ' ' || coalesce(d.extracted_text, ''),
+                                   websearch_to_tsquery('english', :q),
+                                   'MaxWords=35, MinWords=15, ShortWord=3, HighlightAll=false') as snippet
                 """;
         String orderAndPage = " order by rank desc, d.updated_at desc, d.id";
 
@@ -153,8 +156,9 @@ public class SearchService {
         Instant createdAt = toInstant(row[9]);
         Instant updatedAt = toInstant(row[10]);
         double rank = row[11] == null ? 0.0 : ((Number) row[11]).doubleValue();
+        String snippet = (String) row[12];
         return new SearchDtos.SearchResultResponse(documentId, caseId, caseNumber, title, docType, classification,
-                tags, approvalStatus, currentVersionId, createdAt, updatedAt, rank);
+                tags, approvalStatus, currentVersionId, createdAt, updatedAt, rank, snippet);
     }
 
     private List<String> parseTags(String tagsJson) {

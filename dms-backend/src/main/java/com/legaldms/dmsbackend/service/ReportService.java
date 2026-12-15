@@ -100,7 +100,6 @@ public class ReportService {
 
     @Transactional
     public ReportDtos.ChainOfCustodyResponse chainOfCustody(AuthUser actor, UUID documentId) {
-        requireReports(actor);
         DocumentAccessService.DocumentContext context = documentAccessService.loadReadable(actor, documentId);
         Document document = context.document();
         CaseFile caseFile = caseRepository.findById(document.getCaseId()).orElse(null);

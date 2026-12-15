@@ -1,5 +1,6 @@
 package com.legaldms.dmsbackend.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.domain.UserStatus;
 import jakarta.validation.constraints.Email;
@@ -56,9 +57,18 @@ public final class UserDtos {
             @Size(min = 8, max = 128) String newPassword) {
     }
 
+    public record ChangePasswordRequest(
+            @NotBlank @Size(max = 200) String currentPassword,
+            @NotBlank @Size(min = 8, max = 128) String newPassword) {
+    }
+
     public record SigningKeyRequest(
+            @JsonAlias({"publicKeyPem", "publicKey"})
             @NotBlank @Size(max = 8192) String publicKey,
             @Size(max = 256) String keyFingerprint) {
+    }
+
+    public record UserLookupResponse(UUID id, String fullName, UserRole role) {
     }
 
     public record CreateDepartmentRequest(@NotBlank @Size(max = 200) String name) {

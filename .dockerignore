@@ -1,0 +1,11 @@
+target/
+.git/
+.gitignore
+.env
+.env.*
+*.log
+*.md
+k8s/
+Jenkinsfile
+Dockerfile
+.dockerignore

@@ -24,6 +24,7 @@ public final class SearchDtos {
             UUID currentVersionId,
             Instant createdAt,
             Instant updatedAt,
-            double rank) {
+            double rank,
+            String snippet) {
     }
 }

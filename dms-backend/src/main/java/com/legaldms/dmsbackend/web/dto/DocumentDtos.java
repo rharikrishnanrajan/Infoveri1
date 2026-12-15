@@ -1,5 +1,6 @@
 package com.legaldms.dmsbackend.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.legaldms.dmsbackend.domain.ApprovalStatus;
 import com.legaldms.dmsbackend.domain.ClassificationLevel;
 import com.legaldms.dmsbackend.domain.DocumentType;
@@ -13,6 +14,16 @@ import java.util.UUID;
 public final class DocumentDtos {
 
     private DocumentDtos() {
+    }
+
+    /** JSON metadata part for POST /api/documents. */
+    public record CreateDocumentMetadata(
+            @NotNull UUID caseId,
+            @NotNull DocumentType docType,
+            @NotBlank @Size(max = 300) String title,
+            @NotNull ClassificationLevel classification,
+            @Size(max = 100) List<@Size(max = 100) String> tags,
+            UUID retentionPolicyId) {
     }
 
     /** Form fields for multipart document creation; the file itself is a separate request part. */
@@ -95,10 +106,13 @@ public final class DocumentDtos {
             UUID versionId,
             String expectedSha256,
             String actualSha256,
-            boolean matches,
-            Instant verifiedAt) {
+            boolean valid,
+            Instant checkedAt) {
     }
 
-    public record SignVersionRequest(@NotBlank @Size(max = 16384) String signature) {
+    public record SignVersionRequest(
+            @JsonAlias({"signatureBase64", "signature"})
+            @NotBlank @Size(max = 16384) String signature,
+            @Size(max = 50) String algorithm) {
     }
 }

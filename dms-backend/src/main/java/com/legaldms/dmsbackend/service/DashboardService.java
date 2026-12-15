@@ -5,6 +5,7 @@ import com.legaldms.dmsbackend.domain.CaseFile;
 import com.legaldms.dmsbackend.domain.CaseStatus;
 import com.legaldms.dmsbackend.domain.ClassificationLevel;
 import com.legaldms.dmsbackend.domain.Document;
+import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.repository.ApprovalRepository;
 import com.legaldms.dmsbackend.repository.CaseRepository;
 import com.legaldms.dmsbackend.repository.DocumentRepository;
@@ -102,6 +103,9 @@ public class DashboardService {
 
         long pendingApprovals = approvalRepository.countByReviewerIdAndStatus(actor.id(), ApprovalStatus.PENDING);
         long unreadNotifications = notificationRepository.countByUserIdAndReadAtIsNull(actor.id());
+        String integrityStatus = (actor.role() == UserRole.ADMIN || actor.role() == UserRole.AUDITOR)
+                ? (auditQueryService.verifyChain(actor).isValid() ? "VALID" : "INVALID")
+                : "UNKNOWN";
         List<com.legaldms.dmsbackend.web.dto.AuditDtos.AuditEntryResponse> recentActivity =
                 new ArrayList<>(auditQueryService.recentForDashboard(actor, RECENT_LIMIT));
         return new AuditDtos.DashboardResponse(
@@ -109,6 +113,7 @@ public class DashboardService {
                 documentCount,
                 pendingApprovals,
                 unreadNotifications,
+                integrityStatus,
                 documentMapper.toListItems(recentDocs),
                 recentActivity);
     }

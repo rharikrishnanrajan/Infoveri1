@@ -43,4 +43,13 @@ public interface DocumentShareRepository extends JpaRepository<DocumentShare, UU
     List<DocumentShare> findActiveBySharedWith(@Param("userId") UUID userId, @Param("now") Instant now);
 
     List<DocumentShare> findByDocumentIdOrderByCreatedAtDesc(UUID documentId);
+
+    @Query("""
+            select s from DocumentShare s
+            where s.revokedAt is null
+              and s.expiresAt is not null
+              and s.expiresAt > :now
+              and s.expiresAt <= :cutoff
+            """)
+    List<DocumentShare> findExpiringBetween(@Param("now") Instant now, @Param("cutoff") Instant cutoff);
 }

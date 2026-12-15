@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestAttributes;
@@ -29,10 +30,13 @@ public class AuditService {
 
     private final JdbcTemplate jdbcTemplate;
     private final JsonMapper jsonMapper;
+    private final SecurityMetrics securityMetrics;
 
-    public AuditService(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper) {
+    public AuditService(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper,
+                        ObjectProvider<SecurityMetrics> securityMetricsProvider) {
         this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
+        this.securityMetrics = securityMetricsProvider.getIfAvailable();
     }
 
     public void log(AuthUser actor, String action, String entityType, UUID entityId, UUID caseId,
@@ -46,6 +50,9 @@ public class AuditService {
         Map<String, Object> safeDetails = details == null ? Map.of() : new LinkedHashMap<>(details);
         String detailsJson = jsonMapper.writeValueAsString(safeDetails);
         String ip = currentClientIp();
+        if (AuditActions.ACCESS_DENIED.equals(action) && securityMetrics != null) {
+            securityMetrics.recordAccessDenial();
+        }
         try {
             jdbcTemplate.update("""
                     insert into audit_log (user_id, user_email, action, entity_type, entity_id, case_id, details, ip_address)

@@ -31,8 +31,15 @@ All secrets come from environment variables; nothing sensitive is committed. `.e
 | `JWT_SECRET` | yes | Base64-encoded random secret decoding to at least 32 bytes (used for HS256) |
 | `ADMIN_EMAIL` | no | Bootstrap admin email (only used when the `users` table is empty) |
 | `ADMIN_PASSWORD` | no | Bootstrap admin password (only used when the `users` table is empty) |
-| `SWAGGER_ENABLED` | no | `true` (default) or `false` to disable Swagger UI/OpenAPI |
-| `FRONTEND_RESET_PASSWORD_URL` | no | Base URL used to build the password-reset link logged during development (default `http://localhost:5173/reset-password`) |
+| `SWAGGER_ENABLED` | no | `true` (default in `dev`) or `false` (default in `prod`) to disable Swagger UI/OpenAPI |
+| `FRONTEND_URL` | no | Base URL of the React frontend (default `http://localhost:5173`) |
+| `CORS_ALLOWED_ORIGINS` | no | Comma-separated allowed CORS origins (default `http://localhost:5173`) |
+| `FRONTEND_RESET_PASSWORD_URL` | no | Base URL used to build the password-reset link (default `${FRONTEND_URL}/reset-password`) |
+| `SMTP_HOST` | no | SMTP server hostname (blank logs links in `dev` mode) |
+| `SMTP_PORT` | no | SMTP port (default `587`) |
+| `SMTP_USERNAME` | no | SMTP username |
+| `SMTP_PASSWORD` | no | SMTP password |
+| `MAIL_FROM` | no | Sender address (default `no-reply@infoveri.local`) |
 
 Generate a JWT secret locally (PowerShell example, output is a new random secret — do not commit it):
 
@@ -213,3 +220,37 @@ Current tests cover:
 - `UserControllerSecurityTest` — verifies `@PreAuthorize` expressions delegating to `AccessPolicy`: non-admin gets 403, admin can list users, unauthenticated gets 401
 
 The tests do not require a live database or Supabase connection (storage and repositories are mocked in web tests). Live `ddl-auto=validate` startup and end-to-end storage/audit checks require real credentials for the existing Supabase environment.
+
+## Deployment (Docker, Kubernetes, Jenkins)
+
+### Profiles
+- `dev` (`application-dev.properties`): logs invite/reset links instead of sending SMTP mail (`app.mail.log-only=true`), Swagger UI enabled by default.
+- `prod` (`application-prod.properties`): sends SMTP mail (`app.mail.log-only=false`), Swagger UI disabled by default (`SWAGGER_ENABLED=false`).
+
+### Docker
+Build and run from `dms-backend/`:
+
+```powershell
+docker build -t infoveri-backend:latest .
+docker run --rm -p 8080:8080 --env-file .env -e SPRING_PROFILES_ACTIVE=prod infoveri-backend:latest
+```
+
+### Kubernetes (`k8s/` in namespace `webapps`)
+1. Copy `k8s/secret.yaml` (or create the secret via `kubectl create secret generic infoveri-backend-secret -n webapps ...`) and fill in real values for `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SUPABASE_SECRET_KEY`, `JWT_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` — never commit real secrets.
+2. Apply manifests:
+
+```bash
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/secret.yaml
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/hpa.yaml
+```
+
+### Network / Supabase Reachability from EKS
+The backend pod connects **outbound** over the internet (via NAT Gateway / egress) to:
+- Supabase Postgres pooler (`DB_URL`, port `5432` with `sslmode=require`)
+- Supabase Storage REST API (`https://ntdsuvyoescwyzscdbpz.supabase.co`, port `443`)
+- SMTP relay (`SMTP_HOST`, port `587`)
+
+Required pod environment variables: `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SUPABASE_SECRET_KEY`, `JWT_SECRET`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`.

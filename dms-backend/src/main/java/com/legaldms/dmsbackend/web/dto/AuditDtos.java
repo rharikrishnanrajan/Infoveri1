@@ -33,6 +33,7 @@ public final class AuditDtos {
             long documents,
             long pendingApprovals,
             long unreadNotifications,
+            String integrityStatus,
             List<DocumentDtos.DocumentListItemResponse> recentDocuments,
             List<AuditEntryResponse> recentActivity) {
     }

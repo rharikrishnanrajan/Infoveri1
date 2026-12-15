@@ -2,6 +2,7 @@ package com.legaldms.dmsbackend.service;
 
 import com.legaldms.dmsbackend.audit.AuditActions;
 import com.legaldms.dmsbackend.audit.AuditService;
+import com.legaldms.dmsbackend.audit.SecurityMetrics;
 import com.legaldms.dmsbackend.domain.AccessLevel;
 import com.legaldms.dmsbackend.domain.ClassificationLevel;
 import com.legaldms.dmsbackend.domain.Document;
@@ -83,6 +84,7 @@ public class DocumentService {
     private final DocumentMapper documentMapper;
     private final AccessPolicy accessPolicy;
     private final AuditService auditService;
+    private final SecurityMetrics securityMetrics;
     private final StorageService storageService;
     private final SignatureVerifier signatureVerifier;
     private final TransactionTemplate transactionTemplate;
@@ -92,7 +94,8 @@ public class DocumentService {
                            LegalHoldRepository legalHoldRepository, RetentionPolicyRepository retentionPolicyRepository,
                            UserRepository userRepository, CaseAccessService caseAccessService,
                            DocumentAccessService documentAccessService, DocumentMapper documentMapper,
-                           AccessPolicy accessPolicy, AuditService auditService, StorageService storageService,
+                           AccessPolicy accessPolicy, AuditService auditService, SecurityMetrics securityMetrics,
+                           StorageService storageService,
                            SignatureVerifier signatureVerifier, PlatformTransactionManager transactionManager) {
         this.documentRepository = documentRepository;
         this.versionRepository = versionRepository;
@@ -104,6 +107,7 @@ public class DocumentService {
         this.documentMapper = documentMapper;
         this.accessPolicy = accessPolicy;
         this.auditService = auditService;
+        this.securityMetrics = securityMetrics;
         this.storageService = storageService;
         this.signatureVerifier = signatureVerifier;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -168,6 +172,7 @@ public class DocumentService {
                 details.put("docType", document.getDocType().name());
                 details.put("classification", document.getClassification().name());
                 auditService.log(actor, AuditActions.DOCUMENT_CREATED, "document", document.getId(), caseId, details);
+                securityMetrics.recordDocumentUpload();
                 return documentMapper.toFull(document);
             });
             return response;
@@ -227,6 +232,7 @@ public class DocumentService {
                 details.put("sha256", version.getSha256());
                 auditService.log(actor, AuditActions.DOCUMENT_VERSION_UPLOADED, "document", documentId, caseId,
                         details);
+                securityMetrics.recordDocumentUpload();
                 Map<UUID, User> users = documentMapper.loadUsers(List.of(actor.id()));
                 return documentMapper.toVersion(version, users);
             });
@@ -384,6 +390,9 @@ public class DocumentService {
         details.put("expectedSha256", expected);
         details.put("actualSha256", actual);
         details.put("matches", matches);
+        if (!matches) {
+            securityMetrics.recordIntegrityFailure();
+        }
         auditService.log(actor, AuditActions.DOCUMENT_INTEGRITY_VERIFIED, "document", documentId,
                 context.caseFile().getId(), details);
         return new DocumentDtos.VerifyIntegrityResponse(documentId, version.getId(), expected, actual, matches,

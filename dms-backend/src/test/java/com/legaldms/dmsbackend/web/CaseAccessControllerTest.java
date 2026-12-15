@@ -20,6 +20,7 @@ import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.domain.UserStatus;
 import com.legaldms.dmsbackend.repository.CaseMemberRepository;
 import com.legaldms.dmsbackend.repository.CaseRepository;
+import com.legaldms.dmsbackend.repository.DocumentRepository;
 import com.legaldms.dmsbackend.repository.UserRepository;
 import com.legaldms.dmsbackend.security.AccessPolicy;
 import com.legaldms.dmsbackend.security.AuthUser;
@@ -78,6 +79,9 @@ class CaseAccessControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private DocumentRepository documentRepository;
 
     @MockitoBean
     private CaseRepository caseRepository;

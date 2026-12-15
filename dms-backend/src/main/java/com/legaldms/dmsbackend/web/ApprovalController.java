@@ -1,5 +1,6 @@
 package com.legaldms.dmsbackend.web;
 
+import com.legaldms.dmsbackend.domain.ApprovalStatus;
 import com.legaldms.dmsbackend.security.AuthUser;
 import com.legaldms.dmsbackend.service.CollaborationService;
 import com.legaldms.dmsbackend.web.dto.CollaborationDtos;
@@ -34,7 +35,7 @@ public class ApprovalController {
     public CollaborationDtos.ApprovalResponse requestApproval(
             @AuthenticationPrincipal AuthUser actor,
             @PathVariable UUID documentId,
-            @Valid @RequestBody CollaborationDtos.ApprovalRequestBody request) {
+            @Valid @RequestBody(required = false) CollaborationDtos.ApprovalRequestBody request) {
         return collaborationService.requestApproval(actor, documentId, request);
     }
 
@@ -45,6 +46,27 @@ public class ApprovalController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return collaborationService.listPendingForMe(actor, page, size);
+    }
+
+    @PostMapping("/approvals/{approvalId}/approve")
+    @PreAuthorize("isAuthenticated()")
+    public CollaborationDtos.ApprovalResponse approve(
+            @AuthenticationPrincipal AuthUser actor,
+            @PathVariable UUID approvalId,
+            @Valid @RequestBody(required = false) CollaborationDtos.ApprovalApproveRequest request) {
+        String comment = request == null ? null : request.comment();
+        return collaborationService.decideApproval(actor, approvalId,
+                new CollaborationDtos.ApprovalDecisionRequest(ApprovalStatus.APPROVED, comment));
+    }
+
+    @PostMapping("/approvals/{approvalId}/reject")
+    @PreAuthorize("isAuthenticated()")
+    public CollaborationDtos.ApprovalResponse reject(
+            @AuthenticationPrincipal AuthUser actor,
+            @PathVariable UUID approvalId,
+            @Valid @RequestBody CollaborationDtos.ApprovalRejectRequest request) {
+        return collaborationService.decideApproval(actor, approvalId,
+                new CollaborationDtos.ApprovalDecisionRequest(ApprovalStatus.REJECTED, request.comment()));
     }
 
     @PostMapping("/approvals/{approvalId}/decision")

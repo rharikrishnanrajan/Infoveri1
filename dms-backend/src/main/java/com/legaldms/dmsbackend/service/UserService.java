@@ -3,10 +3,12 @@ package com.legaldms.dmsbackend.service;
 import com.legaldms.dmsbackend.audit.AuditActions;
 import com.legaldms.dmsbackend.audit.AuditService;
 import com.legaldms.dmsbackend.domain.Department;
+import com.legaldms.dmsbackend.domain.PasswordResetToken;
 import com.legaldms.dmsbackend.domain.User;
 import com.legaldms.dmsbackend.domain.UserRole;
 import com.legaldms.dmsbackend.domain.UserStatus;
 import com.legaldms.dmsbackend.repository.DepartmentRepository;
+import com.legaldms.dmsbackend.repository.PasswordResetTokenRepository;
 import com.legaldms.dmsbackend.repository.UserRepository;
 import com.legaldms.dmsbackend.security.AuthUser;
 import com.legaldms.dmsbackend.security.SignatureVerifier;
@@ -15,6 +17,9 @@ import com.legaldms.dmsbackend.web.ApiException;
 import com.legaldms.dmsbackend.web.dto.PageResponse;
 import com.legaldms.dmsbackend.web.dto.UserDtos;
 import jakarta.persistence.criteria.Predicate;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -35,20 +40,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserService {
 
+    private static final Duration INVITE_TOKEN_EXPIRY = Duration.ofHours(24);
+
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final SignatureVerifier signatureVerifier;
     private final AuditService auditService;
+    private final EmailService emailService;
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public UserService(UserRepository userRepository, DepartmentRepository departmentRepository,
+                       PasswordResetTokenRepository passwordResetTokenRepository,
                        PasswordEncoder passwordEncoder, SignatureVerifier signatureVerifier,
-                       AuditService auditService) {
+                       AuditService auditService, EmailService emailService) {
         this.userRepository = userRepository;
         this.departmentRepository = departmentRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.signatureVerifier = signatureVerifier;
         this.auditService = auditService;
+        this.emailService = emailService;
     }
 
     @Transactional(readOnly = true)
@@ -111,11 +124,45 @@ public class UserService {
         user.setTwoFactorEnabled(false);
         user.setFailedLoginCount(0);
         user = userRepository.saveAndFlush(user);
+        Instant now = Instant.now();
+        byte[] randomBytes = new byte[32];
+        secureRandom.nextBytes(randomBytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        PasswordResetToken inviteToken = new PasswordResetToken();
+        inviteToken.setUserId(user.getId());
+        inviteToken.setTokenHash(FileHashing.sha256Hex(rawToken));
+        inviteToken.setExpiresAt(now.plus(INVITE_TOKEN_EXPIRY));
+        inviteToken.setCreatedAt(now);
+        passwordResetTokenRepository.saveAndFlush(inviteToken);
+        emailService.sendInviteEmail(user.getEmail(), user.getFullName(), rawToken);
+
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("email", user.getEmail());
         details.put("role", user.getRole().name());
         auditService.log(actor, AuditActions.USER_INVITED, "user", user.getId(), null, details);
         return toResponse(user, departmentNames());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserDtos.UserLookupResponse> lookup(String q, UserRole role) {
+        Specification<User> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("status"), UserStatus.ACTIVE));
+            if (q != null && !q.isBlank()) {
+                String pattern = "%" + q.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), pattern),
+                        cb.like(cb.lower(root.get("email")), pattern)));
+            }
+            if (role != null) {
+                predicates.add(cb.equal(root.get("role"), role));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return userRepository.findAll(spec, PageRequest.of(0, 50, Sort.by(Sort.Direction.ASC, "fullName")))
+                .getContent().stream()
+                .map(u -> new UserDtos.UserLookupResponse(u.getId(), u.getFullName(), u.getRole()))
+                .toList();
     }
 
     @Transactional
@@ -225,6 +272,18 @@ public class UserService {
             auditService.log(actor, AuditActions.PASSWORD_CHANGED, "user", user.getId(), null, Map.of());
         }
         return toResponse(user);
+    }
+
+    @Transactional
+    public void changePassword(AuthUser actor, UserDtos.ChangePasswordRequest request) {
+        User user = userRepository.findById(actor.id()).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (user.getPasswordHash() == null
+                || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw ApiException.badRequest("Current password is incorrect");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.saveAndFlush(user);
+        auditService.log(actor, AuditActions.PASSWORD_CHANGED, "user", user.getId(), null, Map.of());
     }
 
     @Transactional

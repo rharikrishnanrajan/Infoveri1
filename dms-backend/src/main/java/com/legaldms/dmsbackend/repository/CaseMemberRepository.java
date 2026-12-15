@@ -19,5 +19,7 @@ public interface CaseMemberRepository extends JpaRepository<CaseMember, CaseMemb
 
     boolean existsByCaseIdAndUserId(UUID caseId, UUID userId);
 
+    long countByCaseId(UUID caseId);
+
     List<CaseMember> findByUserId(UUID userId);
 }

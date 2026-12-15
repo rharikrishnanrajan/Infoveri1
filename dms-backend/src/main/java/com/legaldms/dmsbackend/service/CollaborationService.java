@@ -243,15 +243,26 @@ public class CollaborationService {
         if (approvalRepository.existsByDocumentIdAndStatus(documentId, ApprovalStatus.PENDING)) {
             throw ApiException.conflict("This document already has a pending approval request");
         }
-        UUID versionId = request.versionId() != null ? request.versionId() : document.getCurrentVersionId();
+        UUID versionId = (request != null && request.versionId() != null)
+                ? request.versionId()
+                : document.getCurrentVersionId();
         if (versionId == null) {
             throw ApiException.conflict("Document has no version to approve");
         }
         if (!versionRepository.existsByDocumentIdAndId(documentId, versionId)) {
             throw ApiException.badRequest("Version does not belong to this document");
         }
-        User reviewer = userRepository.findById(request.reviewerId())
-                .orElseThrow(() -> ApiException.badRequest("Reviewer not found"));
+        User reviewer;
+        if (request != null && request.reviewerId() != null) {
+            reviewer = userRepository.findById(request.reviewerId())
+                    .orElseThrow(() -> ApiException.badRequest("Reviewer not found"));
+        } else {
+            reviewer = userRepository.findAll().stream()
+                    .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                    .filter(u -> accessPolicy.canApproveOrReject(AuthUser.from(u)))
+                    .findFirst()
+                    .orElseThrow(() -> ApiException.badRequest("No eligible active reviewer found"));
+        }
         if (reviewer.getStatus() != UserStatus.ACTIVE) {
             throw ApiException.badRequest("Reviewer must be an active user");
         }
@@ -365,6 +376,29 @@ public class CollaborationService {
     }
 
     // ---- Legal holds ----------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public List<CollaborationDtos.LegalHoldResponse> listActiveLegalHolds(AuthUser actor) {
+        List<LegalHold> holds = legalHoldRepository.findByReleasedAtIsNullOrderByPlacedAtDesc();
+        if (holds.isEmpty()) {
+            return List.of();
+        }
+        List<LegalHold> visible = new ArrayList<>();
+        Set<UUID> userIds = new LinkedHashSet<>();
+        for (LegalHold hold : holds) {
+            try {
+                documentAccessService.loadReadable(actor, hold.getDocumentId());
+                visible.add(hold);
+                if (hold.getPlacedBy() != null) {
+                    userIds.add(hold.getPlacedBy());
+                }
+            } catch (RuntimeException ignored) {
+                // Filter out holds on documents the caller cannot read
+            }
+        }
+        Map<UUID, User> users = documentMapper.loadUsers(userIds);
+        return visible.stream().map(h -> documentMapper.toLegalHold(h, users)).toList();
+    }
 
     @Transactional
     public CollaborationDtos.LegalHoldResponse placeLegalHold(AuthUser actor, UUID documentId,

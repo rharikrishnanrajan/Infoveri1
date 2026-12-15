@@ -2,6 +2,7 @@ package com.legaldms.dmsbackend.service;
 
 import com.legaldms.dmsbackend.audit.AuditActions;
 import com.legaldms.dmsbackend.audit.AuditService;
+import com.legaldms.dmsbackend.audit.SecurityMetrics;
 import com.legaldms.dmsbackend.config.PasswordResetProperties;
 import com.legaldms.dmsbackend.domain.PasswordResetToken;
 import com.legaldms.dmsbackend.domain.User;
@@ -43,18 +44,26 @@ public class AuthService {
     private final JwtService jwtService;
     private final UserService userService;
     private final AuditService auditService;
+    private final EmailService emailService;
+    private final NotificationService notificationService;
+    private final SecurityMetrics securityMetrics;
     private final PasswordResetProperties passwordResetProperties;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthService(UserRepository userRepository, PasswordResetTokenRepository passwordResetTokenRepository,
                        PasswordEncoder passwordEncoder, JwtService jwtService, UserService userService,
-                       AuditService auditService, PasswordResetProperties passwordResetProperties) {
+                       AuditService auditService, EmailService emailService,
+                       NotificationService notificationService, SecurityMetrics securityMetrics,
+                       PasswordResetProperties passwordResetProperties) {
         this.userRepository = userRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.userService = userService;
         this.auditService = auditService;
+        this.emailService = emailService;
+        this.notificationService = notificationService;
+        this.securityMetrics = securityMetrics;
         this.passwordResetProperties = passwordResetProperties;
     }
 
@@ -105,6 +114,7 @@ public class AuthService {
         user.setLastLoginAt(now);
         user = userRepository.saveAndFlush(user);
         String token = jwtService.generateToken(user.getId(), user.getRole());
+        securityMetrics.recordLoginSuccess();
         auditService.log(AuthUser.from(user), AuditActions.LOGIN_SUCCESS, "user", user.getId(), null,
                 Map.of("method", "password"));
         return new AuthDtos.LoginResponse(token, "Bearer", now.plus(jwtService.getExpiry()),
@@ -134,10 +144,9 @@ public class AuthService {
             passwordResetTokenRepository.saveAndFlush(token);
             auditService.log(AuthUser.from(user), AuditActions.PASSWORD_RESET_REQUESTED, "user", user.getId(), null,
                     Map.of());
-            // Email delivery comes later; log only the reset link as required.
-            String resetUrl = passwordResetProperties.resetUrl();
-            String separator = resetUrl.contains("?") ? "&" : "?";
-            log.info("Password reset link for {}: {}{}token={}", user.getEmail(), resetUrl, separator, rawToken);
+            notificationService.create(user.getId(), "PASSWORD_RESET_REQUESTED",
+                    "A password reset was requested for your account", null);
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
         }
         return new AuthDtos.MessageResponse(GENERIC_FORGOT_MESSAGE);
     }
@@ -156,8 +165,8 @@ public class AuthService {
         if (user.getStatus() == UserStatus.DISABLED) {
             throw ApiException.forbidden("Account is disabled");
         }
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw ApiException.forbidden("Account is not activated");
+        if (user.getStatus() == UserStatus.INVITED) {
+            user.setStatus(UserStatus.ACTIVE);
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setFailedLoginCount(0);
@@ -172,6 +181,7 @@ public class AuthService {
 
     private void auditLoginFailure(UUID userId, String userEmail, String identifier, String reason,
                                    Integer failedAttempts) {
+        securityMetrics.recordLoginFailure();
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("reason", reason);
         if (identifier != null) {

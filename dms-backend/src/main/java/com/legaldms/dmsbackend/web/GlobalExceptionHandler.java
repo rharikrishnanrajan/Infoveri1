@@ -4,10 +4,13 @@ import com.legaldms.dmsbackend.storage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -35,6 +38,21 @@ public class GlobalExceptionHandler {
         return build(ex.getStatus(), ex.getMessage(), request);
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiError> handleRateLimit(RateLimitExceededException ex, HttpServletRequest request) {
+        ApiError error = new ApiError(
+                Instant.now(),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI(),
+                MDC.get("requestId"),
+                null);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
         String message = (ex.getMessage() == null || ex.getMessage().isBlank()) ? "Access denied" : ex.getMessage();
@@ -48,20 +66,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        String message = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+        List<ApiError.FieldError> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new ApiError.FieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        String message = fieldErrors.stream()
+                .map(fe -> fe.field() + ": " + fe.message())
                 .distinct()
                 .collect(Collectors.joining("; "));
-        return build(HttpStatus.BAD_REQUEST, message.isBlank() ? "Validation failed" : message, request);
+        return build(HttpStatus.BAD_REQUEST, message.isBlank() ? "Validation failed" : message, request, fieldErrors);
     }
 
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ApiError> handleBind(BindException ex, HttpServletRequest request) {
-        String message = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+        List<ApiError.FieldError> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new ApiError.FieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        String message = fieldErrors.stream()
+                .map(fe -> fe.field() + ": " + fe.message())
                 .distinct()
                 .collect(Collectors.joining("; "));
-        return build(HttpStatus.BAD_REQUEST, message.isBlank() ? "Validation failed" : message, request);
+        return build(HttpStatus.BAD_REQUEST, message.isBlank() ? "Validation failed" : message, request, fieldErrors);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
@@ -132,12 +156,20 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request) {
+        return build(status, message, request, null);
+    }
+
+    private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request,
+                                           List<ApiError.FieldError> fieldErrors) {
+        List<ApiError.FieldError> errors = (fieldErrors == null || fieldErrors.isEmpty()) ? null : fieldErrors;
         ApiError error = new ApiError(
                 Instant.now(),
                 status.value(),
                 status.getReasonPhrase(),
                 message,
-                request.getRequestURI());
+                request.getRequestURI(),
+                MDC.get("requestId"),
+                errors);
         return ResponseEntity.status(status).body(error);
     }
 }

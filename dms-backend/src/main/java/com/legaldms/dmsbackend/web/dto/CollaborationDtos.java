@@ -1,5 +1,6 @@
 package com.legaldms.dmsbackend.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.legaldms.dmsbackend.domain.AccessLevel;
 import com.legaldms.dmsbackend.domain.ApprovalStatus;
 import com.legaldms.dmsbackend.domain.DocumentType;
@@ -18,6 +19,7 @@ public final class CollaborationDtos {
     }
 
     public record ShareRequest(
+            @JsonAlias({"userId", "sharedWith"})
             @NotNull UUID sharedWith,
             @NotNull AccessLevel access,
             @Future Instant expiresAt) {
@@ -60,7 +62,13 @@ public final class CollaborationDtos {
             Instant createdAt) {
     }
 
-    public record ApprovalRequestBody(UUID versionId, @NotNull UUID reviewerId) {
+    public record ApprovalRequestBody(UUID versionId, UUID reviewerId) {
+    }
+
+    public record ApprovalApproveRequest(@Size(max = 5000) String comment) {
+    }
+
+    public record ApprovalRejectRequest(@NotBlank @Size(max = 5000) String comment) {
     }
 
     public record ApprovalDecisionRequest(
@@ -113,6 +121,9 @@ public final class CollaborationDtos {
             Integer retentionYears,
             boolean keepUntilCaseClosed,
             Instant createdAt) {
+    }
+
+    public record RetentionPolicyAssignmentRequest(UUID policyId) {
     }
 
     public record NotificationResponse(

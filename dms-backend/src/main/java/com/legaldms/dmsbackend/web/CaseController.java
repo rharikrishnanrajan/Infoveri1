@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,7 +58,7 @@ public class CaseController {
         return caseService.get(actor, caseId);
     }
 
-    @PutMapping("/{caseId}")
+    @RequestMapping(value = "/{caseId}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     @PreAuthorize("isAuthenticated()")
     public CaseDtos.CaseResponse update(@AuthenticationPrincipal AuthUser actor, @PathVariable UUID caseId,
                                         @Valid @RequestBody CaseDtos.UpdateCaseRequest request) {

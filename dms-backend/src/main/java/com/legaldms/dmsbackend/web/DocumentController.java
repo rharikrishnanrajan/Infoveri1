@@ -2,8 +2,11 @@ package com.legaldms.dmsbackend.web;
 
 import com.legaldms.dmsbackend.security.AuthUser;
 import com.legaldms.dmsbackend.service.DocumentService;
+import com.legaldms.dmsbackend.service.ReportService;
+import com.legaldms.dmsbackend.web.dto.CollaborationDtos;
 import com.legaldms.dmsbackend.web.dto.DocumentDtos;
 import com.legaldms.dmsbackend.web.dto.PageResponse;
+import com.legaldms.dmsbackend.web.dto.ReportDtos;
 import jakarta.validation.Valid;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -34,9 +38,27 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final ReportService reportService;
 
-    public DocumentController(DocumentService documentService) {
+    public DocumentController(DocumentService documentService, ReportService reportService) {
         this.documentService = documentService;
+        this.reportService = reportService;
+    }
+
+    @PostMapping(value = "/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DocumentDtos.DocumentResponse createDocumentFromMetadata(
+            @AuthenticationPrincipal AuthUser actor,
+            @RequestPart("metadata") @Valid DocumentDtos.CreateDocumentMetadata metadata,
+            @RequestPart("file") MultipartFile file) {
+        DocumentDtos.CreateDocumentForm form = new DocumentDtos.CreateDocumentForm(
+                metadata.title(),
+                metadata.docType(),
+                metadata.classification(),
+                metadata.tags(),
+                metadata.retentionPolicyId());
+        return documentService.createDocument(actor, metadata.caseId(), form, file);
     }
 
     @PostMapping(value = "/cases/{caseId}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -67,7 +89,7 @@ public class DocumentController {
         return documentService.get(actor, documentId);
     }
 
-    @PutMapping("/documents/{documentId}")
+    @RequestMapping(value = "/documents/{documentId}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     @PreAuthorize("isAuthenticated()")
     public DocumentDtos.DocumentResponse update(@AuthenticationPrincipal AuthUser actor,
                                                 @PathVariable UUID documentId,
@@ -132,5 +154,22 @@ public class DocumentController {
                                                     @PathVariable UUID versionId,
                                                     @Valid @RequestBody DocumentDtos.SignVersionRequest request) {
         return documentService.signVersion(actor, documentId, versionId, request);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/documents/{documentId}/retention-policy")
+    @PreAuthorize("isAuthenticated()")
+    public DocumentDtos.DocumentResponse assignRetentionPolicy(
+            @AuthenticationPrincipal AuthUser actor,
+            @PathVariable UUID documentId,
+            @Valid @RequestBody CollaborationDtos.RetentionPolicyAssignmentRequest request) {
+        return documentService.update(actor, documentId,
+                new DocumentDtos.UpdateDocumentRequest(null, null, null, null, request.policyId()));
+    }
+
+    @GetMapping("/documents/{documentId}/chain-of-custody")
+    @PreAuthorize("isAuthenticated()")
+    public ReportDtos.ChainOfCustodyResponse chainOfCustody(@AuthenticationPrincipal AuthUser actor,
+                                                            @PathVariable UUID documentId) {
+        return reportService.chainOfCustody(actor, documentId);
     }
 }

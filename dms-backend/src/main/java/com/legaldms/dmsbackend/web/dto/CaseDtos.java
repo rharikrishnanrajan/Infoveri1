@@ -28,6 +28,7 @@ public final class CaseDtos {
             @Size(max = 300) String title,
             @Size(max = 5000) String description,
             ClassificationLevel classification,
+            CaseStatus status,
             UUID leadOfficerId) {
     }
 
@@ -54,7 +55,9 @@ public final class CaseDtos {
             Instant createdAt,
             Instant updatedAt,
             Instant closedAt,
-            AccessLevel myAccess) {
+            AccessLevel myAccess,
+            long memberCount,
+            long documentCount) {
     }
 
     public record CaseMemberResponse(

@@ -15,9 +15,15 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     Page<Notification> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
+    Page<Notification> findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+
+    Page<Notification> findByUserIdAndReadAtIsNotNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
+
     Optional<Notification> findByIdAndUserId(UUID id, UUID userId);
 
     long countByUserIdAndReadAtIsNull(UUID userId);
+
+    boolean existsByUserIdAndTypeAndDocumentId(UUID userId, String type, UUID documentId);
 
     @Modifying
     @Query("update Notification n set n.readAt = :now where n.userId = :userId and n.readAt is null")

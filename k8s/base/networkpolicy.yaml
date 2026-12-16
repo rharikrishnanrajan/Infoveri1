@@ -1,0 +1,56 @@
+# Default-deny ingress for webapps, allowing ALB/ingress traffic to pods,
+# and allowing backend egress to DNS (53), HTTPS/Supabase Storage (443),
+# Supabase Postgres Session/Transaction Pooler (5432, 6543), and SMTP (587).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: infoveri-default-policy
+  namespace: webapps
+spec:
+  podSelector:
+    matchLabels:
+      app: infoveri-backend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 6543
+        - protocol: TCP
+          port: 587
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: infoveri-frontend-policy
+  namespace: webapps
+spec:
+  podSelector:
+    matchLabels:
+      app: infoveri-frontend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

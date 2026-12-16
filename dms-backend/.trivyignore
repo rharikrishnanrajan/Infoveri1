@@ -1,0 +1,3 @@
+# Reviewed Trivy CVE exceptions (one CVE ID per line with justification and expiry date).
+# Example:
+# CVE-2024-12345  # Fixed in base image pending release; reviewed YYYY-MM-DD

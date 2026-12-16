@@ -1,0 +1,35 @@
+# Path-based ALB Ingress: /api -> infoveri-backend, / -> infoveri-frontend.
+# Single origin avoids CORS in production.
+# Quick demo fallback: change infoveri-frontend Service type to LoadBalancer and omit Ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: infoveri-ingress
+  namespace: webapps
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: "ACM_CERT_ARN_PLACEHOLDER"
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  rules:
+    - host: app.infoveri.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: infoveri-backend
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: infoveri-frontend
+                port:
+                  number: 80

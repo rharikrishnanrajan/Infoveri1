@@ -1,5 +1,5 @@
-# Logs
-logs
+# Logs & runtime
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,33 +7,53 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+coverage/
 *.local
 
-# Editor directories and files
+# Java / Maven / Backend
+target/
+dms-backend/target/
+*.jar
+!dms-backend/.mvn/wrapper/maven-wrapper.jar
+
+# Environment & secrets (keep *.example)
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+!dms-backend/.env.example
+
+# Kubernetes real secrets & local kubeconfigs
+k8s/**/secret.yaml
+k8s/**/secrets.yaml
+*.secret.yaml
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+
+# IDEs & OS
+.idea/
+*.iws
+*.iml
+*.ipr
 .vscode/*
 !.vscode/extensions.json
-.idea
+!.vscode/settings.json
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-
-# Environment & secrets
-.env
-
-# Grafify
-grafify
-
-# Agents
-.agents
-
-INFOVERI_BACKEND_PROMPT_COMPLETE.md
-INFOVERI_FRONTEND_PROMPT.md
-Progress.md
-INFOVERI_MONOREPO_DEVOPS_PROMPT.md
+# Local tooling / agent scratch
+grafify/
+graphify-out/
+.agents/
+.claude/
+.kiro/

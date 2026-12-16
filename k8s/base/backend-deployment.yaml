@@ -31,23 +31,23 @@ spec:
         fsGroup: 101
       containers:
         - name: infoveri-backend
-          image: infoveri-backend:latest
+          image: DOCKERHUB_USER_PLACEHOLDER/infoveri-backend:0.0.1
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               name: http
           envFrom:
             - configMapRef:
-                name: infoveri-backend-config
+                name: infoveri-config
             - secretRef:
-                name: infoveri-backend-secret
+                name: infoveri-secrets
           resources:
             requests:
               cpu: "250m"
               memory: "512Mi"
             limits:
               cpu: "1000m"
-              memory: "1024Mi"
+              memory: "1Gi"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -57,18 +57,23 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            failureThreshold: 18
+            periodSeconds: 5
+            timeoutSeconds: 3
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8080
-            initialDelaySeconds: 15
             periodSeconds: 10
             timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8080
-            initialDelaySeconds: 30
             periodSeconds: 15
             timeoutSeconds: 3
       volumes:

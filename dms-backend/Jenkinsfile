@@ -1,0 +1,171 @@
+// Backend-only CI/CD pipeline for Infoveri (dms-backend/).
+// Jenkins job: Pipeline from SCM (or Multibranch), Script Path: dms-backend/Jenkinsfile
+// Frontend deployment is manual via scripts/deploy-frontend.sh.
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    tools {
+        // Configure JDK 21 in Jenkins -> Manage Jenkins -> Tools
+        jdk 'JDK21'
+    }
+
+    // Configure GitLab webhook trigger in job settings (or uncomment if GitLab plugin is installed):
+    // triggers {
+    //     gitlab(triggerOnPush: true, triggerOnMergeRequest: true, branchFilterType: 'All')
+    // }
+
+    environment {
+        // --- Placeholders to confirm/fill in ---
+        REGISTRY          = 'DOCKERHUB_USER_PLACEHOLDER'
+        IMAGE_NAME        = 'infoveri-backend'
+        K8S_NAMESPACE     = 'webapps'
+        AWS_REGION        = 'us-east-1'
+        EKS_CLUSTER       = 'EKS-1'
+        SONAR_PROJECT_KEY = 'infoveri-backend'
+        SLACK_CHANNEL     = '#infoveri-deployments'
+        IMAGE_TAG         = "${env.BUILD_NUMBER}-${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'local'}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git diff --name-only HEAD~1 HEAD || true'
+            }
+        }
+
+        stage('Build and Test') {
+            when { changeset 'dms-backend/**' }
+            steps {
+                dir('dms-backend') {
+                    sh 'chmod +x mvnw && ./mvnw -B clean verify'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'dms-backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            when { changeset 'dms-backend/**' }
+            steps {
+                dir('dms-backend') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh "./mvnw -B sonar:sonar -Dsonar.projectKey=${SONAR_PROJECT_KEY}"
+                    }
+                }
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            when { changeset 'dms-backend/**' }
+            steps {
+                dir('dms-backend') {
+                    sh "docker build -t ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG} ."
+                }
+            }
+        }
+
+        stage('Trivy Scan') {
+            when { changeset 'dms-backend/**' }
+            steps {
+                dir('dms-backend') {
+                    sh "trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress --ignorefile .trivyignore ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+                }
+            }
+        }
+
+        stage('Push Image') {
+            when {
+                allOf {
+                    branch 'main'
+                    changeset 'dms-backend/**'
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        set +x
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        set -x
+                        docker push "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+                        docker tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" "${REGISTRY}/${IMAGE_NAME}:latest"
+                        docker push "${REGISTRY}/${IMAGE_NAME}:latest"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to EKS') {
+            when {
+                allOf {
+                    branch 'main'
+                    changeset 'dms-backend/**'
+                }
+            }
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-eks-deploy-creds']]) {
+                    sh """
+                        aws eks update-kubeconfig --region ${AWS_REGION} --name ${EKS_CLUSTER}
+                        sed -i "s|newTag: .*|newTag: ${IMAGE_TAG}|" k8s/overlays/prod/kustomization.yaml || true
+                        if command -v kustomize >/dev/null 2>&1; then
+                            (cd k8s/overlays/prod && kustomize edit set image ${REGISTRY}/${IMAGE_NAME}=${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG})
+                        fi
+                        kubectl apply -k k8s/overlays/prod
+                        if ! kubectl -n ${K8S_NAMESPACE} rollout status deployment/infoveri-backend --timeout=300s; then
+                            echo "Rollout failed; rolling back infoveri-backend..."
+                            kubectl -n ${K8S_NAMESPACE} rollout undo deployment/infoveri-backend
+                            exit 1
+                        fi
+                    """
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            when {
+                allOf {
+                    branch 'main'
+                    changeset 'dms-backend/**'
+                }
+            }
+            steps {
+                sh """
+                    kubectl -n ${K8S_NAMESPACE} exec deploy/infoveri-backend -- wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '"status":"UP"'
+                """
+            }
+        }
+    }
+
+    post {
+        success {
+            slackSend(channel: env.SLACK_CHANNEL, tokenCredentialId: 'slack-token', color: 'good',
+                      message: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${IMAGE_TAG}) - ${env.BUILD_URL}")
+        }
+        failure {
+            slackSend(channel: env.SLACK_CHANNEL, tokenCredentialId: 'slack-token', color: 'danger',
+                      message: "FAILURE: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${IMAGE_TAG}) - ${env.BUILD_URL}")
+        }
+        unstable {
+            slackSend(channel: env.SLACK_CHANNEL, tokenCredentialId: 'slack-token', color: 'warning',
+                      message: "UNSTABLE: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${IMAGE_TAG}) - ${env.BUILD_URL}")
+        }
+        always {
+            sh "docker rmi -f ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG} ${REGISTRY}/${IMAGE_NAME}:latest || true"
+            cleanWs()
+        }
+    }
+}

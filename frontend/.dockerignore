@@ -1,8 +1,11 @@
-node_modules/
-dist/
-.env
-.env.*
-*.log
+node_modules
+dist
+.git
+.env*
+*.md
+coverage
+.idea
+.vscode
 Dockerfile
 .dockerignore
 Jenkinsfile.snippet

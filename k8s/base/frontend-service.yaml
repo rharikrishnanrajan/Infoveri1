@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: infoveri-frontend
+  namespace: webapps
+  labels:
+    app: infoveri-frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: infoveri-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      protocol: TCP

@@ -1,16 +1,54 @@
-# React + Vite
+# Infoveri Frontend (`frontend/`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + Vite frontend for **Infoveri**, a secure document management system for legal and investigation documents.
 
-Currently, two official plugins are available:
+## Tech Stack
+- React 19 + Vite (JSX)
+- React Router, TanStack Query, Axios
+- React Hook Form + Zod
+- Tailwind CSS v4, `@fontsource/inter`, `@fontsource/jetbrains-mono`, `lucide-react`
+- Vitest + React Testing Library + MSW
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Setup & Environment Variables
+Copy `.env.example` to `.env`:
 
-## React Compiler
+```powershell
+Copy-Item .env.example .env
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_BASE_URL` | `http://localhost:8080/api` | Backend REST API base URL |
 
-## Expanding the Oxlint configuration
+Never commit `.env` or place secrets in frontend code.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Scripts
+From `frontend/`:
+
+```powershell
+npm install
+npm run dev       # Starts dev server on http://localhost:5173
+npm run lint      # Runs oxlint
+npm test          # Runs Vitest suite
+npm run build     # Builds production bundle into dist/
+```
+
+## Docker
+```powershell
+docker build --build-arg VITE_API_BASE_URL=http://localhost:8080/api -t infoveri-frontend:latest .
+docker run --rm -p 8081:80 infoveri-frontend:latest
+```
+
+## Project Structure
+```
+src/
+  app/          App router, AuthProvider, ToastProvider, AppLayout, ProtectedRoute
+  api/          Axios client + auth, users, cases, documents, collaboration, audit modules
+  components/   Shared UI primitives (Button, Input, Select, DataTable, Modal, Sidebar, etc.)
+  features/     18 screens organized by domain + dev component preview
+  hooks/        useAuth, usePermissions, useDebounce, useMediaQuery
+  lib/          constants, formatters, permission helpers
+  mocks/        MSW handlers for tests (never loaded in production)
+  styles/       Tailwind v4 theme tokens and responsive table/dialog rules
+  test/         Vitest + React Testing Library suites
+```

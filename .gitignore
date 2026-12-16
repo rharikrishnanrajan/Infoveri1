@@ -52,14 +52,8 @@ Thumbs.db
 *.sw?
 
 # Local tooling / agent scratch
-grafify/
+graphify/
 graphify-out/
 .agents/
 .claude/
 .kiro/
-.claude/
-.kiro/
-
-.env
-.env.*
-!.env.example

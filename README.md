@@ -10,7 +10,9 @@ Infoveri/
   dms-backend/              Spring Boot 4.2.0 REST API (JDK 21, Maven wrapper)
   k8s/                      Kustomize base and overlays (prod/dev) for AWS EKS
   scripts/                  Local dev, build, and manual frontend deploy scripts
-  docs/DEPLOYMENT.md        Full AWS EKS, Jenkins, SonarQube, and operations guide
+  docs/                      Deployment guide and project prompt documents
+    DEPLOYMENT.md            AWS EKS, Jenkins, SonarQube, and operations guide
+    prompts/                 Backend, frontend, and monorepo prompt references
   docker-compose.yml        Local container stack (frontend + backend)
 ```
 

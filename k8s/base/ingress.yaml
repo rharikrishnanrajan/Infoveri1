@@ -13,7 +13,6 @@ metadata:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
     alb.ingress.kubernetes.io/ssl-redirect: "443"
     alb.ingress.kubernetes.io/certificate-arn: "ACM_CERT_ARN_PLACEHOLDER"
-    alb.ingress.kubernetes.io/healthcheck-path: /healthz
 spec:
   rules:
     - host: app.infoveri.example.com

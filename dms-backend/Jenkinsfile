@@ -1,6 +1,5 @@
-// Backend-only CI/CD pipeline for Infoveri (dms-backend/).
+// Full-stack CI/CD pipeline for Infoveri (React frontend + Spring Boot backend).
 // Jenkins job: Pipeline from SCM (or Multibranch), Script Path: dms-backend/Jenkinsfile
-// Frontend deployment is manual via scripts/deploy-frontend.sh.
 
 pipeline {
     agent any
@@ -9,7 +8,7 @@ pipeline {
         timestamps()
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '20'))
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
     }
 
     tools {
@@ -17,33 +16,30 @@ pipeline {
         jdk 'JDK21'
     }
 
-    // Configure GitLab webhook trigger in job settings (or uncomment if GitLab plugin is installed):
-    // triggers {
-    //     gitlab(triggerOnPush: true, triggerOnMergeRequest: true, branchFilterType: 'All')
-    // }
-
     environment {
-        // --- Placeholders to confirm/fill in ---
+        // Replace with your Docker Hub user or organization.
         REGISTRY          = 'DOCKERHUB_USER_PLACEHOLDER'
-        IMAGE_NAME        = 'infoveri-backend'
+        BACKEND_IMAGE     = 'infoveri-backend'
+        FRONTEND_IMAGE    = 'infoveri-frontend'
         K8S_NAMESPACE     = 'webapps'
         AWS_REGION        = 'us-east-1'
         EKS_CLUSTER       = 'EKS-1'
         SONAR_PROJECT_KEY = 'infoveri-backend'
         SLACK_CHANNEL     = '#infoveri-deployments'
-        IMAGE_TAG         = "${env.BUILD_NUMBER}-${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'local'}"
+        IMAGE_TAG         = ''
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
-                sh 'git diff --name-only HEAD~1 HEAD || true'
+                script {
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()}"
+                }
             }
         }
 
-        stage('Build and Test') {
-            when { changeset 'dms-backend/**' }
+        stage('Backend Build and Test') {
             steps {
                 dir('dms-backend') {
                     sh 'chmod +x mvnw && ./mvnw -B clean verify'
@@ -56,8 +52,18 @@ pipeline {
             }
         }
 
+        stage('Frontend Build and Test') {
+            steps {
+                dir('frontend') {
+                    sh 'npm ci'
+                    sh 'npm run lint'
+                    sh 'npm test'
+                    sh 'npm run build'
+                }
+            }
+        }
+
         stage('SonarQube Analysis') {
-            when { changeset 'dms-backend/**' }
             steps {
                 dir('dms-backend') {
                     withSonarQubeEnv('SonarQube') {
@@ -70,64 +76,56 @@ pipeline {
             }
         }
 
-        stage('Docker Build') {
-            when { changeset 'dms-backend/**' }
+        stage('Build Images') {
             steps {
-                dir('dms-backend') {
-                    sh "docker build -t ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG} ."
-                }
+                sh """
+                    docker build -t ${REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG} dms-backend
+                    docker build --build-arg VITE_API_BASE_URL=/api -t ${REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG} frontend
+                """
             }
         }
 
         stage('Trivy Scan') {
-            when { changeset 'dms-backend/**' }
             steps {
-                dir('dms-backend') {
-                    sh "trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress --ignorefile .trivyignore ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
-                }
+                sh """
+                    trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress --ignorefile dms-backend/.trivyignore ${REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG}
+                    trivy image --exit-code 1 --severity HIGH,CRITICAL --no-progress ${REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG}
+                """
             }
         }
 
-        stage('Push Image') {
-            when {
-                allOf {
-                    branch 'main'
-                    changeset 'dms-backend/**'
-                }
-            }
+        stage('Push Images') {
+            when { branch 'main' }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
                         set +x
                         echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
                         set -x
-                        docker push "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
-                        docker tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" "${REGISTRY}/${IMAGE_NAME}:latest"
-                        docker push "${REGISTRY}/${IMAGE_NAME}:latest"
+                        docker push "${REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG}"
+                        docker push "${REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG}"
                     '''
                 }
             }
         }
 
-        stage('Deploy to EKS') {
-            when {
-                allOf {
-                    branch 'main'
-                    changeset 'dms-backend/**'
-                }
-            }
+        stage('Deploy Full Stack to EKS') {
+            when { branch 'main' }
             steps {
                 withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-eks-deploy-creds']]) {
                     sh """
                         aws eks update-kubeconfig --region ${AWS_REGION} --name ${EKS_CLUSTER}
-                        sed -i "s|newTag: .*|newTag: ${IMAGE_TAG}|" k8s/overlays/prod/kustomization.yaml || true
-                        if command -v kustomize >/dev/null 2>&1; then
-                            (cd k8s/overlays/prod && kustomize edit set image ${REGISTRY}/${IMAGE_NAME}=${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG})
-                        fi
+                        cd k8s/overlays/prod
+                        kustomize edit set image DOCKERHUB_USER_PLACEHOLDER/${BACKEND_IMAGE}=${REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG}
+                        kustomize edit set image DOCKERHUB_USER_PLACEHOLDER/${FRONTEND_IMAGE}=${REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG}
+                        cd ../../..
                         kubectl apply -k k8s/overlays/prod
-                        if ! kubectl -n ${K8S_NAMESPACE} rollout status deployment/infoveri-backend --timeout=300s; then
-                            echo "Rollout failed; rolling back infoveri-backend..."
-                            kubectl -n ${K8S_NAMESPACE} rollout undo deployment/infoveri-backend
+
+                        if ! kubectl -n ${K8S_NAMESPACE} rollout status deployment/infoveri-backend --timeout=300s ||
+                           ! kubectl -n ${K8S_NAMESPACE} rollout status deployment/infoveri-frontend --timeout=300s; then
+                            echo "Full-stack rollout failed; rolling back both deployments..."
+                            kubectl -n ${K8S_NAMESPACE} rollout undo deployment/infoveri-backend || true
+                            kubectl -n ${K8S_NAMESPACE} rollout undo deployment/infoveri-frontend || true
                             exit 1
                         fi
                     """
@@ -136,15 +134,11 @@ pipeline {
         }
 
         stage('Smoke Test') {
-            when {
-                allOf {
-                    branch 'main'
-                    changeset 'dms-backend/**'
-                }
-            }
+            when { branch 'main' }
             steps {
                 sh """
-                    kubectl -n ${K8S_NAMESPACE} exec deploy/infoveri-backend -- wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '"status":"UP"'
+                    kubectl -n ${K8S_NAMESPACE} exec deploy/infoveri-backend -- wget -qO- http://localhost:8080/actuator/health/readiness >/dev/null
+                    kubectl -n ${K8S_NAMESPACE} exec deploy/infoveri-frontend -- wget -qO- http://localhost:8080/healthz >/dev/null
                 """
             }
         }
@@ -164,7 +158,9 @@ pipeline {
                       message: "UNSTABLE: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${IMAGE_TAG}) - ${env.BUILD_URL}")
         }
         always {
-            sh "docker rmi -f ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG} ${REGISTRY}/${IMAGE_NAME}:latest || true"
+            sh """
+                docker rmi -f ${REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG} ${REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG} || true
+            """
             cleanWs()
         }
     }

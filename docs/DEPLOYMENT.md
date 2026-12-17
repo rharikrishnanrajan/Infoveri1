@@ -34,12 +34,13 @@
 
 ### Local / Operator Machine
 - **JDK 21**, **Node.js LTS**, **Docker** (with Compose v2)
-- **AWS CLI v2**, **kubectl** (with Kustomize), optional **kustomize** CLI
+- **AWS CLI v2**, **kubectl**, and the **Kustomize CLI**
 
 ### Jenkins Server (Amazon Linux 2 EC2)
 - **JDK 21** (configured in Jenkins as tool `JDK21`)
+- **Node.js 22+ and npm** (available on Jenkins agents)
 - **Docker** (Jenkins user in `docker` group; never `chmod 777 /var/run/docker.sock`)
-- **kubectl** and **AWS CLI v2**
+- **kubectl**, **Kustomize CLI**, and **AWS CLI v2**
 - **Trivy** (`trivy` binary on `PATH`)
 - **SonarQube** container on port `9000` + Jenkins `SonarQube` server config
 - **Jenkins Plugins**: GitLab / Generic Webhook Trigger, SonarQube Scanner, Pipeline Utility Steps, Slack Notification, AWS Credentials
@@ -90,32 +91,23 @@ Target cluster: **`EKS-1`** in **`us-east-1`**, managed node group of `t3.medium
    kubectl kustomize k8s/overlays/prod
    kubectl apply --dry-run=client -k k8s/overlays/prod
    ```
-2. Deploy frontend manually first (or together with backend):
+2. Deploy both images together using Jenkins on `main`, or use the manual full-stack script:
    ```bash
-   REGISTRY=<your-dockerhub-user> TAG=0.0.1 ./scripts/deploy-frontend.sh
+   REGISTRY=<your-dockerhub-user> TAG=0.0.1 bash scripts/deploy-stack.sh
    ```
-3. Trigger the `dms-backend` Jenkins pipeline on `main` (or apply `kubectl apply -k k8s/overlays/prod` after pushing the backend image).
+   Ensure the `infoveri-secrets` Secret and production placeholders are configured first.
 
 ---
 
 ## 5. Normal Deployment
 
-### Backend (Automated via Jenkins)
-- **Job Type**: Pipeline from SCM (or Multibranch Pipeline)
-- **Repository**: Infoveri GitLab repo
+### Full Stack (Automated via Jenkins)
+- **Job Type**: Multibranch Pipeline (required for the `main`-branch deployment condition)
+- **Repository**: Infoveri repository
 - **Script Path**: `dms-backend/Jenkinsfile`
-- **Trigger**: GitLab webhook. Stages are guarded by `changeset 'dms-backend/**'`, so frontend-only commits skip cleanly.
-- **Flow**: Checkout -> Maven `clean verify` (JDK 21 + JUnit) -> SonarQube + Quality Gate -> Docker build -> Trivy scan (`HIGH,CRITICAL`) -> Docker Hub push (`main` only) -> EKS Kustomize deploy (`main` only, auto-rollback on failure) -> Readiness smoke test -> Slack notification.
-
-### Frontend (Manual Script)
-```bash
-REGISTRY=<your-dockerhub-user> TAG=<version> ./scripts/deploy-frontend.sh
-```
-
-### Adding the Frontend to CI Later
-1. Create a frontend pipeline using the optional [frontend stage snippet](jenkins/FRONTEND_PIPELINE_SNIPPET.groovy) and the existing backend pipeline as a model.
-2. Replace Maven stages with `dir('frontend') { sh 'npm ci && npm run build && npm test' }`.
-3. Keep `changeset 'frontend/**'`, Trivy scan, Docker Hub push (`infoveri-frontend`), Kustomize image tag update, `kubectl -n webapps rollout status deployment/infoveri-frontend`, and Slack notification.
+- **Flow**: Checkout -> backend Maven verify and frontend npm lint/test/build -> SonarQube + Quality Gate -> build and scan both Docker images (`HIGH,CRITICAL`) -> push both images on `main` -> update both image tags and apply the production Kustomize overlay -> wait for both rollouts -> smoke-test both services -> Slack notification.
+- Configure Node.js 22+ and npm on Jenkins agents. Both images receive the same build-number/commit tag; production deployment runs only on `main`.
+- **Manual equivalent**: `REGISTRY=<your-dockerhub-user> TAG=<version> bash scripts/deploy-stack.sh`.
 
 ---
 
@@ -174,7 +166,7 @@ kubectl -n webapps logs -l app=infoveri-frontend --tail=100 -f
 
 | Placeholder | File(s) | What to Put |
 |---|---|---|
-| `DOCKERHUB_USER_PLACEHOLDER` | `dms-backend/Jenkinsfile`, `scripts/deploy-frontend.sh`, `k8s/base/*-deployment.yaml`, `k8s/overlays/prod/kustomization.yaml` | Your Docker Hub username or org |
+| `DOCKERHUB_USER_PLACEHOLDER` | `dms-backend/Jenkinsfile`, `k8s/base/*-deployment.yaml`, `k8s/overlays/prod/kustomization.yaml` | Your Docker Hub username or org |
 | `ACM_CERT_ARN_PLACEHOLDER` | `k8s/base/ingress.yaml` | AWS ACM certificate ARN in `us-east-1` |
 | `app.infoveri.example.com` | `k8s/base/ingress.yaml`, `k8s/base/configmap.yaml` | Your production domain |
 | `EKS-1` / `us-east-1` | `dms-backend/Jenkinsfile`, `docs/DEPLOYMENT.md` | Confirm your EKS cluster name and region |

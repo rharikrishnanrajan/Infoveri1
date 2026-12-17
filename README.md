@@ -9,12 +9,11 @@ Infoveri/
   frontend/                 React 19 + Vite SPA (talks only to /api)
   dms-backend/              Spring Boot 4.2.0 REST API (JDK 21, Maven wrapper)
   k8s/                      Kustomize base and overlays (prod/dev) for AWS EKS
-  scripts/                  Local dev, build, and manual frontend deploy scripts
+  scripts/                  Local dev, build, and full-stack deployment scripts
   docs/                      Deployment guide, project prompts, progress, and UI references
     DEPLOYMENT.md            AWS EKS, Jenkins, SonarQube, and operations guide
     PROGRESS.md              Project implementation history
     reference/               UI reference screenshots
-    jenkins/                 Optional frontend pipeline stage snippet
     prompts/                 Backend, frontend, and monorepo prompt references
   docker-compose.yml        Local container stack (frontend + backend)
 ```
@@ -90,7 +89,7 @@ docker compose up --build
 |---|---|---|
 | `scripts/dev.ps1` / `scripts/dev.sh` | Windows / Unix | Starts backend (`:8080`) and frontend (`:5173`) dev servers |
 | `scripts/build-all.ps1` / `scripts/build-all.sh` | Windows / Unix | Runs backend Maven verify and frontend install, lint, test, and build |
-| `scripts/deploy-frontend.sh` | Unix / Git Bash | Builds, pushes, and deploys the frontend Docker image to EKS |
+| `scripts/deploy-stack.sh` | Unix / Git Bash | Builds, pushes, and deploys frontend and backend images together to EKS |
 
 ## AI Agent Skills
 
@@ -111,7 +110,6 @@ Agent skills are locked in `skills-lock.json` with `.agents/skills/` as the loca
 
 ## Deployment
 
-- **Backend CI/CD**: Automated via `dms-backend/Jenkinsfile` on changes under `dms-backend/**` (build, JUnit, SonarQube, Docker build, Trivy scan, push, EKS Kustomize deploy, smoke test, Slack notify).
-- **Frontend Deploy**: Manual via `scripts/deploy-frontend.sh`.
-- **Frontend CI example**: Optional stage snippet in [docs/jenkins/FRONTEND_PIPELINE_SNIPPET.groovy](docs/jenkins/FRONTEND_PIPELINE_SNIPPET.groovy).
+- **Full-stack CI/CD**: `dms-backend/Jenkinsfile` tests both applications, builds and scans both Docker images with a shared immutable tag, then pushes and deploys both together to EKS on `main`.
+- **Manual full-stack deploy**: `REGISTRY=<your-dockerhub-user> TAG=<version> bash scripts/deploy-stack.sh`.
 - **Full Guide**: See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for EKS setup, secrets creation, ingress/ACM configuration, rollback, monitoring, and the "Fill these in" checklist.

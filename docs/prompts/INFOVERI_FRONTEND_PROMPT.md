@@ -3,7 +3,7 @@
 Paste everything below into your AI coding tool (Claude Code, Cursor, Copilot Chat or similar). Before you do:
 
 1. Create a new React project folder (for example `D:\infoveri-frontend`) and open it in the tool.
-2. Put the reference images in a folder named `reference/` inside the project (rename it in the prompt below if yours is different).
+2. Put the reference images in `docs/reference/` inside the project (rename it in the prompt below if yours is different).
 3. Copy `DESIGN.md` into the project root.
 4. Fill in the list under "Reference folder contents" with the file names in your folder. If you skip this, the tool is told to list the folder itself and match the images to screens.
 
@@ -11,11 +11,11 @@ Paste everything below into your AI coding tool (Claude Code, Cursor, Copilot Ch
 
 ## Role and goal
 
-You are a senior frontend engineer and UI implementer. Build the **entire frontend of Infoveri**, a secure document management web app for legal and investigation documents (cases, evidence documents, versions, approvals, audit trail), as a React application. It must match the reference images in `reference/` as closely as possible on desktop and mobile, and work against the Infoveri Spring Boot backend API.
+You are a senior frontend engineer and UI implementer. Build the **entire frontend of Infoveri**, a secure document management web app for legal and investigation documents (cases, evidence documents, versions, approvals, audit trail), as a React application. It must match the reference images in `docs/reference/` as closely as possible on desktop and mobile, and work against the Infoveri Spring Boot backend API.
 
 ## Sources of truth
 
-1. **`reference/` images:** the visual source of truth for layout, spacing, hierarchy, content and mobile behavior. Open and study every image before writing code.
+1. **`docs/reference/` images:** the visual source of truth for layout, spacing, hierarchy, content and mobile behavior. Open and study every image before writing code.
 2. **`DESIGN.md`:** the design tokens and rules (colors, typography, spacing, radii, components, accessibility, motion). Use it for exact values.
 3. If an image and `DESIGN.md` disagree on a layout detail, follow the **image**. If they disagree on a token value (a color hex, font size), follow **`DESIGN.md`** and tell me about the difference.
 4. If a screen has no reference image, build it from `DESIGN.md` using the closest existing screen as a pattern, and list it in your report as "built without a reference".
@@ -24,7 +24,7 @@ You are a senior frontend engineer and UI implementer. Build the **entire fronte
 ### Reference folder contents (fill in, or let the tool discover)
 
 ```
-reference/
+docs/reference/
   <list the file names here, for example:
    Desktop - Dashboard.png, Mobile - Dashboard.png, Desktop - Login.png ...>
 ```

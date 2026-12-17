@@ -5,6 +5,8 @@ metadata:
   namespace: webapps
   labels:
     app: infoveri-backend
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness
 spec:
   type: ClusterIP
   selector:

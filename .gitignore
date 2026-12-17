@@ -23,7 +23,6 @@ dms-backend/target/
 # Environment & secrets (keep *.example)
 .env
 .env.*
-!.env.example
 !frontend/.env.example
 !dms-backend/.env.example
 

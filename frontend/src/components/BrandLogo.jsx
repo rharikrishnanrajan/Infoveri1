@@ -1,11 +1,11 @@
-import logo2 from '../assets/logo2.png';
+import logo from '../assets/logo.png';
 
 export function BrandLogo({ size = 'md' }) {
   const heightClass = size === 'lg' ? 'h-10' : 'h-8';
   return (
     <div className="inline-flex items-center">
       <img
-        src={logo2}
+        src={logo}
         alt="Infoveri"
         className={`${heightClass} w-auto object-contain`}
       />

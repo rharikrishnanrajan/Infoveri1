@@ -113,7 +113,7 @@ REGISTRY=<your-dockerhub-user> TAG=<version> ./scripts/deploy-frontend.sh
 ```
 
 ### Adding the Frontend to CI Later
-1. Create `frontend/Jenkinsfile` modeled on `dms-backend/Jenkinsfile`.
+1. Create a frontend pipeline using the optional [frontend stage snippet](jenkins/FRONTEND_PIPELINE_SNIPPET.groovy) and the existing backend pipeline as a model.
 2. Replace Maven stages with `dir('frontend') { sh 'npm ci && npm run build && npm test' }`.
 3. Keep `changeset 'frontend/**'`, Trivy scan, Docker Hub push (`infoveri-frontend`), Kustomize image tag update, `kubectl -n webapps rollout status deployment/infoveri-frontend`, and Slack notification.
 

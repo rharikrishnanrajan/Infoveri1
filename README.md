@@ -10,8 +10,11 @@ Infoveri/
   dms-backend/              Spring Boot 4.2.0 REST API (JDK 21, Maven wrapper)
   k8s/                      Kustomize base and overlays (prod/dev) for AWS EKS
   scripts/                  Local dev, build, and manual frontend deploy scripts
-  docs/                      Deployment guide and project prompt documents
+  docs/                      Deployment guide, project prompts, progress, and UI references
     DEPLOYMENT.md            AWS EKS, Jenkins, SonarQube, and operations guide
+    PROGRESS.md              Project implementation history
+    reference/               UI reference screenshots
+    jenkins/                 Optional frontend pipeline stage snippet
     prompts/                 Backend, frontend, and monorepo prompt references
   docker-compose.yml        Local container stack (frontend + backend)
 ```
@@ -82,4 +85,5 @@ docker compose up --build
 
 - **Backend CI/CD**: Automated via `dms-backend/Jenkinsfile` on changes under `dms-backend/**` (build, JUnit, SonarQube, Docker build, Trivy scan, push, EKS Kustomize deploy, smoke test, Slack notify).
 - **Frontend Deploy**: Manual via `scripts/deploy-frontend.sh`.
+- **Frontend CI example**: Optional stage snippet in [docs/jenkins/FRONTEND_PIPELINE_SNIPPET.groovy](docs/jenkins/FRONTEND_PIPELINE_SNIPPET.groovy).
 - **Full Guide**: See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for EKS setup, secrets creation, ingress/ACM configuration, rollback, monitoring, and the "Fill these in" checklist.

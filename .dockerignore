@@ -1,8 +1,7 @@
 dms-backend/target/
 dms-backend/k8s/
 frontend/
-images/
-reference/
+docs/reference/
 graphify-out/
 .agents/
 .claude/
